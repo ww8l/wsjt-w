@@ -55,7 +55,7 @@ Sent once per command, and again if the command is repeated.
 | Reason code | `utf8` | empty when done. For programs |
 | Reason | `utf8` | empty when done. For people, and the wording may change |
 
-A Result normally comes at once. For SetFrequency, SetBand and SetMode it comes when the radio confirms, usually within 2 seconds and at most about 10 (5 to stop transmit, 5 for the radio). A repeat sent meanwhile gets no extra answer.
+A Result normally comes at once. For SetFrequency, SetBand and SetMode it comes when the radio confirms, usually within 1 to 5 seconds and at most about 10 (5 to stop transmit, 5 for the radio). A repeat sent meanwhile gets no extra answer.
 
 | Reason code | Outcome | |
 | --- | --- | --- |
@@ -155,3 +155,5 @@ Use the stock messages for the rest: Reply (4), HaltTx (8), FreeText (9), Switch
 5. Leave transmit off, whatever the result.
 
 "Report" means a frequency read back from the radio at least a second after the change. WSJT-X first repeats what it asked for, and Hamlib can do so for half a second, so neither counts. Some radios round to 10 or 100 Hz: a frequency less than 100 Hz away counts if the radio moved, and ControlState has the exact one. A radio that can't report its frequency always times out.
+
+If the radio reports that it hasn't moved, the frequency is sent again after 1.5 and 3 seconds, because WSJT-X's TCI code drops one that comes within about 2 seconds of the last. It isn't sent again if transmit has been enabled, permission turned off, or the radio tuned by hand since.

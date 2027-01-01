@@ -131,9 +131,11 @@ Settle `PROTOCOL.md` with Tim. Add Capabilities, Result and ControlState, and a 
 
 *Done when:* each works from the script with rig "None", bad values are refused with a reason, and then with a real radio, receive only.
 
-*Result so far:* done with rig "None" and with Hamlib's pretend radio (`rigctld -m 1`). **Not yet tried on a real radio.**
+*Result:* done with rig "None", with Hamlib's pretend radio (`rigctld -m 1`), and receive only on Tim's IC-7610 through wfview's TCI server over the LAN (frequency and mode control, without TCI audio).
 
 - Right after a change, WSJT-X reports the frequency it asked for as if it came from the radio. So the radio classes now mark a frequency as `confirmed` only when it was read back at least a second later. This adds about 30 lines to `Transceiver/` and one extra update after each frequency change.
+- The real radio showed what the pretend one couldn't: WSJT-X's TCI code silently drops a frequency sent within about 2 seconds of the last one. WSJT-W now sends it again. So on TCI, commands sent back to back take 3 to 5 seconds.
+- To make sure a TCI test can't key the radio, set PTT to VOX: the TCI code then never sends a transmit command.
 - OmniRig (Windows) isn't a polled radio and never marks a frequency as confirmed, so every change there would time out. Fix it at step 7.
 - To test with a pretend radio, run `rigctld -m 1` and choose the rig "Hamlib NET rigctl". A small program between the two can make it round, ignore commands or drop out.
 - Checked with silent transmissions on rig "None": a band, frequency and mode command each stopped one in under 0.2 seconds, and transmit stayed off.

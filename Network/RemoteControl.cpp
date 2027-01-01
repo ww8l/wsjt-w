@@ -363,9 +363,14 @@ void RemoteControl::continue_change ()
           finish_change (Outcome::Refused, {"not-accepting", "\"Accept UDP requests\" was turned off"});
           return;
         }
-      change_.before = dial;
+      // just after launch the radio may not have said where it is, and
+      // without that there is no telling whether it moves
+      if (!dial_frequency_ && elapsed < find_dial_time) return;
+      change_.before = dial_frequency_
+        ? static_cast<quint64> (static_cast<qint64> (dial_frequency_) - s.correction) : 0;
       change_.stage = Change::Confirming;
       change_.timer.start ();
+      change_.asked.start ();
       switch (change_.type)
         {
         case SetFrequency: change_.target = window_->set_frequency (change_.frequency); break;
@@ -389,7 +394,7 @@ void RemoteControl::continue_change ()
   // near enough counts only if the radio moved
   bool const arrived {s.confirmed
       && (dial == change_.target
-          || (dial != change_.before && difference (dial, change_.target) < coarsest_step))};
+          || (change_.before && dial != change_.before && difference (dial, change_.target) < coarsest_step))};
   if (arrived && mode_done)
     {
       finish_change (Outcome::Done);
@@ -406,6 +411,16 @@ void RemoteControl::continue_change ()
                 , QString {"The radio did not confirm %1 Hz. It last reported %2 Hz"}
                     .arg (change_.target).arg (dial_frequency_)});
         }
+    }
+  else if (s.confirmed && !arrived && accepting_ && !s.tx_enabled && !s.on_air
+           && (!change_.before || dial == change_.before) // nobody has tuned it since
+           && change_.asked.elapsed () > ask_again_after
+           && elapsed < radio_timeout - ask_again_after / 2)
+    {
+      // The radio says it hasn't moved. The TCI code drops a frequency
+      // that comes while it is still busy with the last one.
+      change_.asked.start ();
+      window_->set_frequency (change_.target);
     }
 }
 

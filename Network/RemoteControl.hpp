@@ -34,6 +34,8 @@ public:
   static qint64 constexpr result_lifetime {60000};  // milliseconds
   static qint64 constexpr radio_timeout {5000};     // milliseconds
   static qint64 constexpr settle_time {300};        // milliseconds
+  static qint64 constexpr ask_again_after {1500};   // milliseconds
+  static qint64 constexpr find_dial_time {2500};    // milliseconds
   static quint64 constexpr min_frequency {100000};  // Hz
   static quint64 constexpr max_frequency {300000000000ull};
 
@@ -158,6 +160,7 @@ private:
     quint64 before {0};
     bool submode_repeated {false};
     QElapsedTimer timer;        // since this stage began
+    QElapsedTimer asked;        // since the radio was last told
   };
 
   bool eventFilter (QObject *, QEvent *) override;

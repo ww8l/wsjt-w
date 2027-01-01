@@ -101,6 +101,7 @@ public:
   // hold messages sent before host lookup completes asynchronously
   QQueue<QByteArray> pending_messages_;
   QByteArray last_message_;
+  QString sender_;              // of the message being parsed
 };
 
 #include "MessageClient.moc"
@@ -213,6 +214,7 @@ void MessageClient::impl::pending_datagrams ()
       if (0 <= readDatagram (datagram.data (), datagram.size (), &sender_address, &sender_port))
         {
           TRACE_UDP ("message received from:" << sender_address << "port:" << sender_port);
+          sender_ = sender_address.toString () + ':' + QString::number (sender_port);
           parse_message (datagram);
         }
     }
@@ -408,6 +410,11 @@ void MessageClient::impl::parse_message (QByteArray const& msg)
             break;
 
             default:
+              if (in.type () >= NetworkMessage::first_remote_type)
+                {
+                  Q_EMIT self_->remote_message (in.type (), in.id (), in.device ()->readAll (), sender_);
+                  break;
+                }
               // Ignore
               //
               // Note that although server  heartbeat messages are not
@@ -446,6 +453,7 @@ void MessageClient::impl::heartbeat ()
           << version_.toUtf8 () << revision_.toUtf8 ();
       TRACE_UDP ("schema:" << schema_ << "max schema:" << NetworkMessage::Builder::schema_number << "version:" << version_ << "revision:" << revision_);
       send_message (out, message, false, true);
+      Q_EMIT self_->heartbeat_sent ();
     }
 }
 
@@ -544,6 +552,22 @@ MessageClient::MessageClient (QString const& id, QString const& version, QString
                                        }
                                        });
   m_->set_server (server_name, network_interface_names);
+}
+
+QString MessageClient::id () const
+{
+  return m_->id_;
+}
+
+void MessageClient::send_remote (quint32 type, QByteArray const& body)
+{
+  QByteArray message;
+  NetworkMessage::Builder out {&message, static_cast<NetworkMessage::Type> (type), m_->id_, m_->schema_};
+  out.writeRawData (body.constData (), body.size ());
+  // leave the duplicate check on stock messages as it was
+  auto const last_message = m_->last_message_;
+  m_->send_message (out, message, false, true);
+  m_->last_message_ = last_message;
 }
 
 QHostAddress MessageClient::server_address () const

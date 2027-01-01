@@ -260,6 +260,7 @@ set (wsjt_qt_CXXSRCS
   Transceiver/DXLabSuiteCommanderTransceiver.cpp
   Network/NetworkMessage.cpp
   Network/MessageClient.cpp
+  Network/RemoteControl.cpp
   widgets/LettersSpinBox.cpp
   widgets/HintedSpinBox.cpp
   widgets/RestrictedSpinBox.cpp
@@ -343,6 +344,7 @@ set (wsjtx_CXXSRCS
   widgets/colorhighlighting.cpp
   WSPR/WsprTxScheduler.cpp
   widgets/mainwindow.cpp
+  widgets/mainwindow_remote.cpp
   Configuration.cpp
   main.cpp
   Network/wsprnet.cpp

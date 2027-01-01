@@ -87,7 +87,8 @@ namespace NetworkMessage
 #endif
       quint32 type;
       *parent >> type >> id_;
-      if (type >= maximum_message_type_)
+      if (type >= maximum_message_type_
+          && (type < first_remote_type || type > last_remote_type))
         {
           qDebug () << "Unrecognized message type:" << type << "from id:" << id_;
           type_ = maximum_message_type_;

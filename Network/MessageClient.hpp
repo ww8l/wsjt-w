@@ -39,6 +39,8 @@ public:
                  QStringList const& network_interface_names,
                  int TTL, QObject * parent = nullptr);
 
+  QString id () const;
+
   // query server details
   QHostAddress server_address () const;
   port_type server_port () const;
@@ -84,6 +86,11 @@ public:
   // ADIF_record argument should be valid ADIF excluding any <EOR> end
   // of record marker
   Q_SLOT void logged_ADIF (QByteArray const& ADIF_record);
+
+  // the messages WSJT-W adds, see RemoteControl
+  void send_remote (quint32 type, QByteArray const& body);
+  Q_SIGNAL void remote_message (quint32 type, QString const& id, QByteArray const& body, QString const& sender);
+  Q_SIGNAL void heartbeat_sent ();
 
   // this signal is emitted if the server has requested a decode
   // window clear action

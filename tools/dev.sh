@@ -30,7 +30,7 @@ case "${1:-}" in
       printf '%s\n' '[Common]' 'Mode=FT8' '' '[MainWindow]' \
         "MRUdir=$PWD/samples/FT8" '' '[Configuration]' 'MyCall=N0CALL' \
         'MyGrid=AA00' 'Rig=None' 'MonitorOFF=true' 'PSKReporter=false' \
-        'UDPServer=127.0.0.1' 'UDPServerPort=2240' 'AcceptUDPRequests=false' > "$ini"
+        'UDPServer=127.0.0.1' 'UDPServerPort=2240' 'AcceptUDPRequests=true' > "$ini"
     fi
     open -n build/install/WSJT-W.app --args --rig-name "$name"
     ;;

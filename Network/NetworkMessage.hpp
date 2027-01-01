@@ -541,8 +541,12 @@ class QString;
 
 namespace NetworkMessage
 {
+  // types WSJT-W adds, see PROTOCOL.md and RemoteControl.hpp
+  quint32 constexpr first_remote_type {1000};
+  quint32 constexpr last_remote_type {1199};
+
   // NEVER DELETE MESSAGE TYPES
-  enum Type
+  enum Type : quint32
     {
       Heartbeat,
       Status,

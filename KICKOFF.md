@@ -119,6 +119,14 @@ Settle `PROTOCOL.md` with Tim. Add Capabilities, Result and ControlState, and a 
 
 *Done when:* the script shows live state from a running copy, and a stock WSJT-X ignores the new messages.
 
+*Result:* done on the Mac, with rig "None" and nothing transmitted.
+
+- Our logic is in `Network/RemoteControl.{hpp,cpp}`. `widgets/mainwindow_remote.cpp` reads the window's state for it. `MessageClient` only carries the messages.
+- Changes are found by checking the state five times a second, so no upstream code has to report them.
+- For steps 4 and 5: add each command to `supported_commands` and the switch in `RemoteControl.cpp`. Commands that wait for the radio need their Result sent later, and a repeat that arrives meanwhile must not start the action again.
+- `note_stop ()` records why transmit is stopping. Call it before any new code that halts transmit.
+- The reasons transmit stopped are covered by the unit test but haven't been seen live, because that needs transmitting. Check them at step 5.
+
 ### Step 4: Frequency, band, mode, slot, offsets
 
 *Done when:* each works from the script with rig "None", bad values are refused with a reason, and then with a real radio, receive only.

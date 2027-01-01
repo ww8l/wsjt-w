@@ -664,6 +664,7 @@ MainWindow::MainWindow(QDir const& temp_directory, bool multiple,
 
   // Network message handlers
   m_messageClient->enable (m_config.accept_udp_requests ());
+  setup_remote_control ();
   connect (m_messageClient, &MessageClient::clear_decodes, [this] (quint8 window) {
       ++window;
       if (window & 1)
@@ -680,6 +681,7 @@ MainWindow::MainWindow(QDir const& temp_directory, bool multiple,
   connect (m_messageClient, &MessageClient::replay, this, &MainWindow::replayDecodes);
   connect (m_messageClient, &MessageClient::location, this, &MainWindow::locationChange);
   connect (m_messageClient, &MessageClient::halt_tx, [this] (bool auto_only) {
+      m_remoteControl->note_stop ("halt-command");
       if (auto_only) {
         if (ui->autoButton->isChecked ()) {
           ui->autoButton->click();
@@ -3991,6 +3993,7 @@ void MainWindow::keyPressEvent (QKeyEvent * e)
       return;
     case Qt::Key_Escape:
       m_nextCall="";
+      m_remoteControl->note_stop ("operator");
       on_stopTxButton_clicked();
       abortQSO();
       return;
@@ -12473,6 +12476,7 @@ void MainWindow::handle_transceiver_update (Transceiver::TransceiverState const&
         if (s.swr()>200) band_hopping_label.setStyleSheet ("QLabel{color: #ffffff; background-color: #ff0000}");
         if (s.swr()>250 && m_config.check_SWR()) {
           if (!s_alreadyShowingSWRAlert) {     // avoid recursion
+            m_remoteControl->note_stop ("high-swr");
             on_stopTxButton_clicked();
             s_alreadyShowingSWRAlert = true;
             MessageBox::warning_message (this, tr ("SWR > 2.5 !!!\n\n"
@@ -12557,6 +12561,7 @@ void MainWindow::handle_transceiver_failure (QString const& reason)
 {
   update_dynamic_property (ui->readFreq, "state", "error");
   ui->readFreq->setEnabled (true);
+  m_remoteControl->note_stop ("radio-error");
   on_stopTxButton_clicked ();
   qDebug() << "MainWindow::handle_transceiver_failure fired";
   rigFailure (reason);
@@ -14038,6 +14043,7 @@ void MainWindow::tx_watchdog (bool triggered)
   m_tx_watchdog = triggered;
   if (triggered)
     {
+      m_remoteControl->note_stop ("watchdog");
       m_bTxTime=false;
       if (m_tune) stop_tuning ();
       if (m_auto) auto_tx_mode (false);

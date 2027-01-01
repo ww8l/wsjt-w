@@ -32,6 +32,7 @@ If either is unclear or wrong, ask. If a decision changes, update the file in th
 | Build | `tools/dev.sh build` |
 | Test | `tools/dev.sh test` |
 | Run | `tools/dev.sh run` |
+| Talk to it | `tools/remote.py` (`--list` shows the messages) |
 
-Output goes in `build/`, which git ignores. `run` opens `build/install/WSJT-W.app` with its own test settings (`WSJT-W - dev`), rig None, monitor off and UDP port 2240.
+Output goes in `build/`, which git ignores. `run` opens `build/install/WSJT-W.app` with its own test settings (`WSJT-W - dev`), rig None, monitor off, UDP port 2240 and "Accept UDP requests" on.
 Opened without `--rig-name`, WSJT-W uses the `WSJT-W` settings, and a new setup sends to UDP port 2237 like WSJT-X does.

@@ -1115,6 +1115,11 @@ void HamlibTransceiver::do_mode (MODE mode)
   update_mode (mode);
 }
 
+bool HamlibTransceiver::can_read_frequency () const
+{
+  return m_->freq_query_works_;
+}
+
 void HamlibTransceiver::do_poll ()
 {
   freq_t f;

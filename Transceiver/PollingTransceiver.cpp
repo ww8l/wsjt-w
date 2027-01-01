@@ -13,6 +13,10 @@
 namespace
 {
   unsigned const polls_to_stabilize {3};
+
+  // Hamlib answers from its cache for 500 ms, and that holds the
+  // frequency we asked for, so a read before this proves nothing
+  int const confirm_after {1000}; // milliseconds
 }
 
 PollingTransceiver::PollingTransceiver (logger_type * logger, int poll_interval, QObject * parent)
@@ -73,6 +77,9 @@ void PollingTransceiver::do_post_stop ()
 
 void PollingTransceiver::do_post_frequency (Frequency f, MODE m)
 {
+  update_confirmed (false);
+  since_request_.start ();
+
   // take care not to set the expected next mode to unknown since some
   // callers use mode == unknown to signify that they do not know the
   // mode and don't care
@@ -145,7 +152,14 @@ void PollingTransceiver::handle_timeout ()
   // inform our parent of the failure via the offline() message
   try
     {
+      bool const may_confirm {!since_request_.isValid () || since_request_.elapsed () > confirm_after};
       do_poll ();              // tell sub-classes to update our state
+
+      if (may_confirm && can_read_frequency () && !state ().confirmed ())
+        {
+          update_confirmed (true);
+          if (!retries_) force_signal = true; // nothing else may be due
+        }
 
       // Signal new state if it what we expected or, hasn't become
       // what we expected after polls_to_stabilize polls. Unsolicited

@@ -3,7 +3,7 @@
 An addition to the WSJT-X UDP protocol, which is described in `Network/NetworkMessage.hpp`. Same framing, same schema, same port.
 Logbook Magic is written against this file. Settled with Tim at step 3, on December 31, 2026.
 
-**Built so far:** the three outgoing messages and GetCapabilities. Every other command is answered with "refused, `not-supported`" until its step is done. The Capabilities message lists what the running copy really supports, so read that and not this line.
+**Built so far:** the three outgoing messages, GetCapabilities, SetFrequency, SetBand, SetMode, SetSlot and SetOffsets. Every other command is answered with "refused, `not-supported`" until its step is done. The Capabilities message lists what the running copy really supports, so read that and not this line.
 
 ## Rules
 
@@ -55,7 +55,24 @@ Sent once per command, and again if the command is repeated.
 | Reason code | `utf8` | empty when done. For programs |
 | Reason | `utf8` | empty when done. For people, and the wording may change |
 
-Reason codes so far: `not-supported`, `number-reused`. From step 4: `bad-message` (fields missing or unreadable).
+A Result normally comes at once. For SetFrequency, SetBand and SetMode it comes when the radio confirms, usually within 2 seconds and at most about 10 (5 to stop transmit, 5 for the radio). A repeat sent meanwhile gets no extra answer.
+
+| Reason code | Outcome | |
+| --- | --- | --- |
+| `not-supported` | refused | not in this version |
+| `bad-message` | refused | fields missing or unreadable |
+| `number-reused` | refused | see above |
+| `busy` | refused | a frequency, band or mode change is still under way. Wait for its Result, then send again with a new number |
+| `bad-value` | refused | no such mode or submode |
+| `out-of-range` | refused | frequency or offset |
+| `no-frequency` | refused | no working frequency for that band in this mode |
+| `not-available` | refused | not with the current mode or settings |
+| `radio-offline` | refused | |
+| `not-accepting` | refused | permission was turned off before the change was made |
+| `still-transmitting` | failed | transmit didn't stop, so nothing was changed |
+| `radio-error` | failed | the connection to the radio was lost |
+| `not-accepted` | failed | WSJT-X ended up in another mode or submode, for example Q65 F with a short T/R period. ControlState has the real one |
+| `no-confirmation` | timed out | the radio didn't report the new frequency |
 
 ### ControlState (1002)
 
@@ -67,7 +84,7 @@ The real state, read back from the program. Sent at startup, on every change (ch
 | Accepting commands | `bool` | |
 | Radio online | `bool` | also true for rig "None" when it is running |
 | Monitoring | `bool` | |
-| Dial frequency | `quint64` | the last one the radio reported, 0 if none yet |
+| Dial frequency | `quint64` | the last one the radio itself reported, 0 if none yet. A frequency that was only asked for never appears here, so a change shows after a second or two |
 | Band | `utf8` | of that frequency, e.g. `20m`. Empty if outside the bands |
 | Mode | `utf8` | |
 | Submode | `utf8` | empty if none |
@@ -95,7 +112,7 @@ Transmit has stopped when Tx is not enabled and nothing is being sent. The reaso
 | `program` | WSJT-X ended it itself, for example at the end of a contact or on a band change |
 | `time-limit` | *step 5* |
 | `lost-contact` | *step 5*: no KeepAlive |
-| `change` | *step 4*: a frequency, band or mode command |
+| `change` | a frequency, band or mode command |
 
 ## In: Logbook Magic to WSJT-W
 
@@ -104,15 +121,15 @@ All carry Id, then request number `quint32`, then:
 | Message | Type | Fields | Notes |
 | --- | --- | --- | --- |
 | GetCapabilities | 1100 | | Answered with Capabilities and ControlState, then the Result |
-| SetFrequency | 1101 | dial frequency `quint64` | Done only when the radio reports the new frequency |
+| SetFrequency | 1101 | dial frequency `quint64` | 100 kHz to 300 GHz. Done only when the radio reports the new frequency |
 | SetBand | 1102 | band, e.g. `20m` | Goes to WSJT-X's working frequency for the current mode |
-| SetMode | 1103 | mode, submode | Same path as stock Configure, but with a result |
-| SetSlot | 1104 | transmit first `bool` | First is the even slot in FT8 |
+| SetMode | 1103 | mode, submode | FT8, FT4, FST4, FST4W, JT4, JT9, JT65, Q65, MSK144 or WSPR. Not Echo or FreqCal. An empty submode leaves it alone. Often moves the frequency to that mode's own on the same band |
+| SetSlot | 1104 | transmit first `bool` | First of each pair of periods: in FT8 those starting at 0 and 30 seconds. Doesn't halt transmit |
 | SetCQMessage | 1105 | text | Refused if it is not a valid CQ message |
 | StartCQ | 1106 | time limit in seconds `quint32` | Refused if the radio is offline or the message isn't a CQ |
 | SetTxEnabled | 1107 | on `bool`, time limit in seconds `quint32` | |
 | SelectTxMessage | 1108 | 1 to 6 `quint8` | |
-| SetOffsets | 1109 | Rx offset, Tx offset | The maximum `quint32` value means no change |
+| SetOffsets | 1109 | Rx offset, Tx offset | The maximum `quint32` value means no change. If either is refused, neither changes. Doesn't halt transmit |
 | KeepAlive | 1110 | | "I'm still here" |
 
 Use the stock messages for the rest: Reply (4), HaltTx (8), FreeText (9), SwitchConfiguration (14), and Configure (15) for a DX call and grid.
@@ -131,9 +148,10 @@ Use the stock messages for the rest: Reply (4), HaltTx (8), FreeText (9), Switch
 
 ## Changing frequency, band or mode
 
-*Built at step 4.*
+1. Check the values. A refusal stops here and changes nothing.
+2. Halt, as the Halt Tx button does, and wait until transmit has stopped and the radio is unkeyed.
+3. Make the change, the same way the window's own controls do. Like them, this turns Monitor on.
+4. Wait for the radio to report it. With no confirmation in **5 seconds**, the result is "timed out".
+5. Leave transmit off, whatever the result.
 
-1. If transmitting or Tx is enabled, halt first and wait until transmit has stopped.
-2. Make the change.
-3. Wait for the radio to report it. With no confirmation in **5 seconds**, the result is "timed out".
-4. Leave transmit off, whatever the result.
+"Report" means a frequency read back from the radio at least a second after the change. WSJT-X first repeats what it asked for, and Hamlib can do so for half a second, so neither counts. Some radios round to 10 or 100 Hz: a frequency less than 100 Hz away counts if the radio moved, and ControlState has the exact one. A radio that can't report its frequency always times out.

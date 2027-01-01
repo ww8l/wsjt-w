@@ -112,6 +112,9 @@ public:
     }
 
     bool online () const {return online_;}
+    // true when the Rx frequency was read back from the rig, false when
+    // it is only what we asked for (WSJT-W, not part of comparisons)
+    bool confirmed () const {return confirmed_;}
     Frequency frequency () const {return rx_frequency_;}
     Frequency tx_frequency () const {return tx_frequency_;}
     bool split () const {return Split::on == split_;}
@@ -141,6 +144,7 @@ public:
     bool fastmode () const {return fastmode_;}  //w3sz tci
 
     void online (bool state) {online_ = state;}
+    void confirmed (bool state) {confirmed_ = state;}
     void frequency (Frequency f) {rx_frequency_ = f;}
     void tx_frequency (Frequency f) {tx_frequency_ = f;}
     void split (bool state) {split_ = state ? Split::on : Split::off;}
@@ -170,6 +174,7 @@ public:
     void fastmode(bool fastmode) {fastmode_ = fastmode;}  //w3sz tci
 
   private:
+    bool confirmed_ {false};
     bool online_;
     Frequency rx_frequency_;
     Frequency tx_frequency_;    // 0 means use Rx

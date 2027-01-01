@@ -61,6 +61,7 @@ void EmulateSplitTransceiver::handle_update (TransceiverState const& state,
                            && state.frequency () != rx_frequency_))
         {
           new_state.frequency (rx_frequency_);
+          new_state.confirmed (false); // we made it up
         }
 
       // These are always what was requested in prior set state operation

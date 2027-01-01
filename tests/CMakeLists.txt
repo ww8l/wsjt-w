@@ -32,6 +32,10 @@ add_executable (test_remote_control test_remote_control.cpp)
 target_link_libraries (test_remote_control wsjt_qt Qt5::Test Qt5::Network Qt5::Widgets)
 add_test (test_remote_control test_remote_control)
 
+add_executable (test_confirmed_frequency test_confirmed_frequency.cpp)
+target_link_libraries (test_confirmed_frequency Boost::log wsjt_qt Qt5::Test Qt5::Network Qt5::Widgets)
+add_test (test_confirmed_frequency test_confirmed_frequency)
+
 add_executable (test_emulate_split_transceiver test_emulate_split_transceiver.cpp)
 target_link_libraries (test_emulate_split_transceiver Boost::log wsjt_qt Qt5::Test Qt5::Network Qt5::Widgets)
 add_test (test_emulate_split_transceiver test_emulate_split_transceiver)

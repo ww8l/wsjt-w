@@ -12561,7 +12561,7 @@ void MainWindow::handle_transceiver_failure (QString const& reason)
 {
   update_dynamic_property (ui->readFreq, "state", "error");
   ui->readFreq->setEnabled (true);
-  m_remoteControl->note_stop ("radio-error");
+  m_remoteControl->radio_failed (reason);
   on_stopTxButton_clicked ();
   qDebug() << "MainWindow::handle_transceiver_failure fired";
   rigFailure (reason);

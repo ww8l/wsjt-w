@@ -131,6 +131,7 @@ protected:
 
   // sub classes report rig state changes with these methods
   void update_rx_frequency (Frequency);
+  void update_confirmed (bool state) {actual_.confirmed (state);}
   void update_other_frequency (Frequency = 0);
   void update_split (bool);
   void update_mode (MODE);

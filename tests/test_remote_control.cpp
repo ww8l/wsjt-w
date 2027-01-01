@@ -3,6 +3,7 @@
 #include <QtTest>
 #include <QDataStream>
 #include <QHostAddress>
+#include <QTimer>
 #include <QUdpSocket>
 #include <QWidget>
 
@@ -19,6 +20,74 @@ namespace
     quint32 type;
     QByteArray body;
   };
+
+  using State = RemoteControl::State;
+  using Problem = RemoteControl::Problem;
+
+  // a window with a radio that answers when the test says so
+  struct FakeWindow final
+    : public RemoteControl::Window
+  {
+    State s;
+    QStringList calls;
+    bool stops {true};          // transmit stops when told to
+    bool answers {true};        // the radio moves, and says so
+    bool keeps_submode {true};
+    quint64 step {1};           // Hz, what the radio rounds to
+
+    bool read (State& state) override {state = s; return true;}
+    QString band_of (quint64 f) override {return f / 1000000 == 14 ? "20m" : f / 1000000 == 7 ? "40m" : "";}
+    void halt () override
+    {
+      calls << "halt";
+      if (stops) s.tx_enabled = s.transmitting = s.on_air = false;
+    }
+    Problem check_band (QString const& band) override
+    {
+      return "40m" == band ? Problem {} : Problem {"no-frequency", "none"};
+    }
+    Problem check_mode (QString const& mode, QString const&) override
+    {
+      return "FT8" == mode || "JT65" == mode ? Problem {} : Problem {"bad-value", "no"};
+    }
+    quint64 set_frequency (quint64 f) override
+    {
+      calls << "frequency";
+      // like WSJT-X, show what was asked for before the radio answers
+      if (f != s.dial_frequency)
+        {
+          auto const before = s.dial_frequency;
+          s.dial_frequency = f;
+          s.confirmed = false;
+          QTimer::singleShot (400, [=] {
+              s.dial_frequency = answers ? f / step * step : before;
+              s.confirmed = true;
+            });
+        }
+      return f;
+    }
+    quint64 set_band (QString const&) override {return set_frequency (7074000);}
+    quint64 set_mode (QString const& mode, QString const& submode) override
+    {
+      calls << "mode";
+      s.mode = mode;
+      if (keeps_submode) s.submode = submode;
+      return s.dial_frequency;
+    }
+    void set_submode (QString const& submode) override
+    {
+      calls << "submode";
+      s.submode = submode;
+    }
+    Problem set_slot (bool first) override {s.tx_first = first; return {};}
+    Problem set_offsets (quint32 rx, quint32 tx) override
+    {
+      if (RemoteControl::no_change != tx && tx > 5000) return {"out-of-range", "no"};
+      if (RemoteControl::no_change != rx) s.rx_offset = rx;
+      if (RemoteControl::no_change != tx) s.tx_offset = tx;
+      return {};
+    }
+  };
 }
 
 class TestRemoteControl
@@ -29,7 +98,7 @@ class TestRemoteControl
   QScopedPointer<QUdpSocket> server_;
   QScopedPointer<MessageClient> client_;
   QScopedPointer<RemoteControl> remote_;
-  RemoteControl::State state_;
+  FakeWindow * window_ {nullptr}; // owned by remote_
   quint16 client_port_ {0};
   QList<Message> received_;
 
@@ -103,6 +172,39 @@ class TestRemoteControl
     return r;
   }
 
+  quint64 dial () const
+  {
+    QDataStream in {last (RemoteControl::ControlState)};
+    bool b;
+    quint64 f;
+    in >> b >> b >> b >> f;
+    return f;
+  }
+
+  static QByteArray u64 (quint64 f)
+  {
+    QByteArray body;
+    QDataStream out {&body, QIODevice::WriteOnly};
+    out << f;
+    return body;
+  }
+
+  static QByteArray u32 (quint32 a, quint32 b)
+  {
+    QByteArray body;
+    QDataStream out {&body, QIODevice::WriteOnly};
+    out << a << b;
+    return body;
+  }
+
+  static QByteArray text (QByteArray const& a)
+  {
+    QByteArray body;
+    QDataStream out {&body, QIODevice::WriteOnly};
+    out << a;
+    return body;
+  }
+
   QByteArray stop_reason () const
   {
     QDataStream in {last (RemoteControl::ControlState)};
@@ -118,16 +220,17 @@ class TestRemoteControl
 
   void start (bool accepting)
   {
-    state_ = RemoteControl::State {};
-    state_.mode = "FT8";
-    state_.tx_message = 6;
+    window_ = new FakeWindow;
+    window_->s.mode = "FT8";
+    window_->s.tx_message = 6;
+    window_->s.online = window_->s.confirmed = true;
+    window_->s.dial_frequency = 14074000;
     received_.clear ();
     server_.reset (new QUdpSocket);
     QVERIFY (server_->bind (QHostAddress::LocalHost));
     client_.reset (new MessageClient {id, "0.1.0", "test", "127.0.0.1", server_->localPort (), {}, 1});
     client_->enable (accepting);
-    remote_.reset (new RemoteControl {client_.data (), "WSJT-W", "0.1.0", accepting
-                                      , [this] (RemoteControl::State& s) {s = state_; return true;}});
+    remote_.reset (new RemoteControl {client_.data (), "WSJT-W", "0.1.0", accepting, window_});
     settle ();
     QVERIFY (client_port_);
   }
@@ -148,18 +251,23 @@ private Q_SLOTS:
     QCOMPARE (count (RemoteControl::ControlState), 1);
 
     QDataStream in {last (RemoteControl::Capabilities)};
-    quint32 protocol, limit, timeout, commands, command;
+    quint32 protocol, limit, timeout, commands;
     QByteArray name, version;
     bool accepting;
-    in >> protocol >> name >> version >> accepting >> limit >> timeout >> commands >> command;
+    in >> protocol >> name >> version >> accepting >> limit >> timeout >> commands;
     QCOMPARE (protocol, 1u);
     QCOMPARE (name, QByteArray {"WSJT-W"});
     QCOMPARE (version, QByteArray {"0.1.0"});
     QVERIFY (accepting);
     QCOMPARE (limit, 600u);
     QCOMPARE (timeout, 30u);
-    QCOMPARE (commands, 1u);
-    QCOMPARE (command, 1100u);
+    QCOMPARE (commands, 6u);
+    for (quint32 expected : {1100u, 1101u, 1102u, 1103u, 1104u, 1109u})
+      {
+        quint32 command;
+        in >> command;
+        QCOMPARE (command, expected);
+      }
     QVERIFY (in.atEnd ());
   }
 
@@ -213,7 +321,7 @@ private Q_SLOTS:
   void refusesUnsupportedCommands ()
   {
     start (true);
-    for (quint32 type = 1101; type <= 1111; ++type)
+    for (quint32 type : {1105u, 1106u, 1107u, 1108u, 1110u, 1111u})
       {
         send (type, number (type));
         settle (30);
@@ -222,7 +330,7 @@ private Q_SLOTS:
         QCOMPARE (result ().outcome, quint8 {1});
         QCOMPARE (result ().code, QByteArray {"not-supported"});
       }
-    QCOMPARE (count (RemoteControl::Result), 11);
+    QCOMPARE (count (RemoteControl::Result), 6);
   }
 
   void repeatsTheResultNotTheAction ()
@@ -249,7 +357,7 @@ private Q_SLOTS:
     received_.clear ();
     settle (700);
     QCOMPARE (received_.size (), 0);
-    state_.tx_first = true;
+    window_->s.tx_first = true;
     settle (500);
     QCOMPARE (count (RemoteControl::ControlState), 1);
   }
@@ -260,19 +368,19 @@ private Q_SLOTS:
     QCOMPARE (stop_reason (), QByteArray {});
     remote_->note_stop ("watchdog"); // transmit is off, so not a stop
 
-    state_.tx_enabled = true;
+    window_->s.tx_enabled = true;
     settle ();
-    state_.tx_enabled = false;
+    window_->s.tx_enabled = false;
     settle ();
     QCOMPARE (stop_reason (), QByteArray {"program"});
 
-    state_.tx_enabled = state_.transmitting = true; // since the last poll
+    window_->s.tx_enabled = window_->s.transmitting = true; // since the last poll
     remote_->note_stop ("halt-command");
     remote_->note_stop ("operator");                // the first one counts
-    state_.tx_enabled = false;
+    window_->s.tx_enabled = false;
     settle ();
     QCOMPARE (stop_reason (), QByteArray {"program"}); // still on the air
-    state_.transmitting = false;
+    window_->s.transmitting = false;
     settle ();
     QCOMPARE (stop_reason (), QByteArray {"halt-command"});
   }
@@ -283,12 +391,167 @@ private Q_SLOTS:
     QWidget button;
     button.resize (50, 20);
     remote_->watch_operator (&button);
-    state_.tx_enabled = true;
+    window_->s.tx_enabled = true;
     settle ();
     QTest::mouseClick (&button, Qt::LeftButton);
-    state_.tx_enabled = false;
+    window_->s.tx_enabled = false;
     settle ();
     QCOMPARE (stop_reason (), QByteArray {"operator"});
+  }
+
+  void setsFrequencyWhenTheRadioSaysSo ()
+  {
+    start (true);
+    send (RemoteControl::SetFrequency, number (1, u64 (14080000)));
+    settle (350);
+    QCOMPARE (count (RemoteControl::Result), 0);
+    QCOMPARE (dial (), quint64 {14074000}); // not what was only asked for
+    send (RemoteControl::SetFrequency, number (1, u64 (14080000))); // a repeat
+    send (RemoteControl::SetBand, number (2, text ("40m")));        // too soon
+    settle (100);
+    QCOMPARE (count (RemoteControl::Result), 1);
+    QCOMPARE (result ().code, QByteArray {"busy"});
+    settle (600);
+    QCOMPARE (count (RemoteControl::Result), 2);
+    QCOMPARE (result ().number, 1u);
+    QCOMPARE (result ().outcome, quint8 {0});
+    QCOMPARE (dial (), quint64 {14080000});
+    QCOMPARE (window_->calls, (QStringList {"halt", "frequency"}));
+  }
+
+  void allowsForRadiosThatRound ()
+  {
+    start (true);
+    window_->step = 100;
+    send (RemoteControl::SetFrequency, number (1, u64 (14080055)));
+    settle (1000);
+    QCOMPARE (result ().outcome, quint8 {0});
+    QCOMPARE (dial (), quint64 {14080000});
+  }
+
+  void timesOutIfTheRadioStaysPut ()
+  {
+    start (true);
+    window_->answers = false;
+    send (RemoteControl::SetFrequency, number (1, u64 (14074050))); // close, but it never moved
+    settle (4800);
+    QCOMPARE (count (RemoteControl::Result), 0);
+    settle (900);
+    QCOMPARE (result ().outcome, quint8 {3});
+    QCOMPARE (result ().code, QByteArray {"no-confirmation"});
+    QCOMPARE (dial (), quint64 {14074000});
+  }
+
+  void haltsBeforeAChangeAndStaysOff ()
+  {
+    start (true);
+    window_->s.tx_enabled = window_->s.transmitting = window_->s.on_air = true;
+    window_->stops = false;
+    settle ();
+    send (RemoteControl::SetBand, number (1, text ("40M")));
+    settle (600);
+    QCOMPARE (window_->calls, QStringList {"halt"}); // waiting
+    window_->s.tx_enabled = window_->s.transmitting = false;
+    settle (400);
+    QCOMPARE (window_->calls, QStringList {"halt"}); // still keyed
+    window_->s.on_air = false;
+    settle (1000);
+    QCOMPARE (window_->calls, (QStringList {"halt", "frequency"}));
+    QCOMPARE (result ().outcome, quint8 {0});
+    QCOMPARE (dial (), quint64 {7074000});
+    QCOMPARE (stop_reason (), QByteArray {"change"});
+    QVERIFY (!window_->s.tx_enabled);
+  }
+
+  void changesNothingIfTransmitWontStop ()
+  {
+    start (true);
+    window_->s.on_air = true;
+    window_->stops = false;
+    send (RemoteControl::SetFrequency, number (1, u64 (14080000)));
+    settle (5700);
+    QCOMPARE (result ().outcome, quint8 {2});
+    QCOMPARE (result ().code, QByteArray {"still-transmitting"});
+    QCOMPARE (window_->calls, QStringList {"halt"});
+  }
+
+  void setsModeAndSubmode ()
+  {
+    start (true);
+    window_->keeps_submode = false; // the first time
+    send (RemoteControl::SetMode, number (1, text ("jt65") + text ("b")));
+    settle (900);
+    QCOMPARE (window_->calls, (QStringList {"halt", "mode", "submode"}));
+    QCOMPARE (result ().outcome, quint8 {0});
+    QCOMPARE (window_->s.submode, QString {"B"});
+  }
+
+  void saysWhenTheRadioFails ()
+  {
+    start (true);
+    send (RemoteControl::SetFrequency, number (1, u64 (14080000)));
+    settle (100);
+    remote_->radio_failed ("unplugged");
+    settle (100);
+    QCOMPARE (result ().outcome, quint8 {2});
+    QCOMPARE (result ().code, QByteArray {"radio-error"});
+    send (RemoteControl::SetFrequency, number (2, u64 (14080000))); // and isn't stuck
+    settle (900);
+    QCOMPARE (result ().outcome, quint8 {0});
+  }
+
+  void refusesBadValuesAndChangesNothing ()
+  {
+    start (true);
+    window_->s.tx_enabled = true;
+    struct {quint32 type; QByteArray body; QByteArray code;} const bad[] = {
+      {1101, {}, "bad-message"},
+      {1101, u64 (0), "out-of-range"},
+      {1101, u64 (99999), "out-of-range"},
+      {1101, u64 (~0ull), "out-of-range"},
+      {1102, {}, "bad-message"},
+      {1102, text ("11m"), "no-frequency"},
+      {1102, text (""), "no-frequency"},
+      {1102, QByteArray::fromHex ("7fffffff41"), "bad-message"}, // longer than it is
+      {1103, text ("FT8"), "bad-message"},
+      {1103, text ("CW") + text (""), "bad-value"},
+      {1104, {}, "bad-message"},
+      {1109, u32 (1000, 9999), "out-of-range"},
+      {1109, QByteArray (4, 0), "bad-message"},
+    };
+    quint32 n {0};
+    for (auto const& b : bad)
+      {
+        send (b.type, number (++n, b.body));
+        settle (30);
+        QCOMPARE (result ().number, n);
+        QCOMPARE (result ().outcome, quint8 {1});
+        QCOMPARE (result ().code, b.code);
+      }
+    window_->s.online = false;
+    send (RemoteControl::SetFrequency, number (++n, u64 (14080000)));
+    settle (30);
+    QCOMPARE (result ().code, QByteArray {"radio-offline"});
+    QCOMPARE (window_->calls, QStringList {});
+    QVERIFY (window_->s.tx_enabled);
+    QCOMPARE (window_->s.rx_offset, 0u);
+  }
+
+  void setsSlotAndOffsets ()
+  {
+    start (true);
+    send (RemoteControl::SetSlot, number (1, QByteArray (1, 1)));
+    settle (50);
+    QCOMPARE (result ().outcome, quint8 {0});
+    QVERIFY (window_->s.tx_first);
+    send (RemoteControl::SetOffsets, number (2, u32 (700, 800)));
+    settle (50);
+    send (RemoteControl::SetOffsets, number (3, u32 (RemoteControl::no_change, 900)));
+    settle (50);
+    QCOMPARE (result ().outcome, quint8 {0});
+    QCOMPARE (window_->s.rx_offset, 700u);
+    QCOMPARE (window_->s.tx_offset, 900u);
+    QCOMPARE (window_->calls, QStringList {}); // transmit isn't touched
   }
 
   void leavesStockDuplicateCheckAlone ()

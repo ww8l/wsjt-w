@@ -1052,7 +1052,7 @@ private:
   qint64  nWidgets(QString t);
   void displayWidgets(qint64 n);
   void setup_remote_control ();
-  bool remote_state (RemoteControl::State&) const;
+  friend class RemoteWindow;
   QChar current_submode () const; // returns QChar {0} if submode is not appropriate
   void write_transmit_entry (QString const& file_name);
   void selectHound(QString t, bool bTopQueue);

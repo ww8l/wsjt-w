@@ -2,6 +2,7 @@
 #define POLLING_TRANSCEIVER_HPP__
 
 #include <QObject>
+#include <QElapsedTimer>
 
 #include "Transceiver/TransceiverBase.hpp"
 
@@ -43,6 +44,9 @@ protected:
   // in a non-intrusive manner.
   virtual void do_poll () = 0;
 
+  // can do_poll() read the Rx frequency from the rig?
+  virtual bool can_read_frequency () const {return true;}
+
   void do_post_start () override final;
   void do_post_stop () override final;
   void do_post_frequency (Frequency, MODE) override final;
@@ -69,6 +73,7 @@ private:
   Transceiver::TransceiverState next_state_;
 
   unsigned retries_;       
+  QElapsedTimer since_request_; // for a new Rx frequency
 };
 
 #endif

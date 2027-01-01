@@ -213,7 +213,7 @@ def main():
                       + (f", request {a.request}" if SEND[a.message][0] >= 1100 else ""), flush=True)
                 sent = True
                 if not a.seconds:
-                    end = time.monotonic() + 8      # longer than a radio timeout
+                    end = time.monotonic() + 12     # longer than a halt and a radio timeout
             if kind == 1001 and sent and fields["request"] == a.request:
                 answers += 1
                 if answers == a.repeat and not a.seconds:

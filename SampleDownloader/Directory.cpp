@@ -28,7 +28,7 @@
 namespace
 {
   char const * samples_dir_name = "samples";
-  QString const contents_file_name = "contents_" + version (false) + ".json";
+  QString const contents_file_name = "contents_" + base_version (false) + ".json";
 }
 
 Directory::Directory (Configuration const * configuration

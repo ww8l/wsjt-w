@@ -14,6 +14,7 @@
 #include <QCommandLineParser>
 #include <QCommandLineOption>
 
+#include "wsjtx_config.h"
 #include "revision_utils.hpp"
 
 int main (int argc, char * argv[])
@@ -21,7 +22,7 @@ int main (int argc, char * argv[])
   QCoreApplication app {argc, argv};
   try
     {
-      app.setApplicationName ("WSJT-X");
+      app.setApplicationName (PROJECT_BUNDLE_NAME);
       app.setApplicationVersion (version());
 
       QCommandLineParser parser;

@@ -1,3 +1,31 @@
+# WSJT-W
+
+WSJT-W is a modified version of WSJT-X that is being built to let a logging program fully control it over WSJT-X's existing UDP link. It is made for the ham radio logger [Logbook Magic](https://github.com/ww8l/logbookmagic).
+
+**Based on WSJT-X 3.0.2. WSJT-W is not affiliated with or endorsed by the WSJT Development Team.** Please don't send them problems with this program: [report them here](https://github.com/ww8l/wsjt-w/issues). For the official program, see the [WSJT-X home page](https://wsjt.sourceforge.io/wsjtx.html).
+
+## Status
+
+Early work. The program has its own name, settings and logs, so it runs beside WSJT-X, and otherwise it behaves like WSJT-X 3.0.2. **The remote control messages are not built yet.** `PROTOCOL.md` is the draft, and `KICKOFF.md` has the plan.
+
+## Build and run
+
+Apple silicon Macs with [Homebrew](https://brew.sh) only, for now. It needs cmake, ninja, gcc, qt@5, boost, fftw, hamlib, libusb and portaudio.
+
+| | |
+| --- | --- |
+| Build | `tools/dev.sh build` |
+| Test | `tools/dev.sh test` |
+| Run with test settings and no radio | `tools/dev.sh run` |
+
+## Licence
+
+GPL-3.0, the same as WSJT-X. See `COPYING` and `AUTHORS`. WSJT-X is copyright 2001-2026 by Joe Taylor, K1JT, and the other authors listed there.
+
+The rest of this page is WSJT-X's own README.
+
+---
+
 # Weak Signal Communication Software
 
 ## Programs

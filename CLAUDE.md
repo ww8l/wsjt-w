@@ -33,5 +33,5 @@ If either is unclear or wrong, ask. If a decision changes, update the file in th
 | Test | `tools/dev.sh test` |
 | Run | `tools/dev.sh run` |
 
-Output goes in `build/`, which git ignores. `run` opens `build/wsjtw-test.app` with its own settings (`WSJT-X - wsjtw-test`), rig None, monitor off and UDP port 2240.
-Don't open `build/install/wsjtx.app` directly: it has the same bundle ID as the installed copies, and without `--rig-name` it opens the real WSJT-X settings.
+Output goes in `build/`, which git ignores. `run` opens `build/install/WSJT-W.app` with its own test settings (`WSJT-W - dev`), rig None, monitor off and UDP port 2240.
+Opened without `--rig-name`, WSJT-W uses the `WSJT-W` settings, and a new setup sends to UDP port 2237 like WSJT-X does.

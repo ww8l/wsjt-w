@@ -13,9 +13,13 @@ CAboutDlg::CAboutDlg(QWidget *parent) :
 {
   ui->setupUi(this);
 
-  ui->labelTxt->setText ("<h2>" + QString {"WSJT-X v"
+  ui->labelTxt->setText ("<h2>" + QString {PROJECT_BUNDLE_NAME " v"
                                              + QCoreApplication::applicationVersion ()
-                                             + " " + display_revision ()}.simplified () + "<br />"
+                                             + " " + display_revision ()}.simplified () + "</h2>"
+
+    "Based on WSJT-X " WSJTX_BASE_VERSION ", with added remote control by WW8L. <br />"
+    "Not affiliated with or endorsed by the <br />"
+    "WSJT Development Team. <br /><br />"
 
     "WSJT-X implements a number of digital modes designed for <br />"
     "weak-signal Amateur Radio communication.  <br /><br />"
@@ -29,8 +33,8 @@ CAboutDlg::CAboutDlg(QWidget *parent) :
     "K3WYC, KA1GT, KA6MAL, KA9Q, KB1ZMX, KD6EKQ, KG4IYS, KI7MT,<br />"
     "KK1D, ND0B, PY1ZRJ, PY2SDR, VE1SKY, VK3ACF, VK4BDJ,<br />"
     "VK7MO, VR2UPU, W3DJS, W4TI, W4TV, and W9MDB.<br /><br />"
-    "WSJT-X is licensed under the terms of Version 3 <br />"
-    "of the GNU General Public License (GPL) <br /><br />"
+    PROJECT_BUNDLE_NAME " is licensed under the terms of Version 3 <br />"
+    "of the GNU General Public License (GPL), as is WSJT-X. <br /><br />"
     "<a href=" TO_STRING__ (PROJECT_HOMEPAGE) ">"
     "<img src=\":/icon_128x128.png\" /></a>"
     "<a href=\"https://www.gnu.org/licenses/gpl-3.0.txt\">"

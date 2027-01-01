@@ -59,10 +59,10 @@ public:
     // try and find a localized manual
     auto lang = QLocale::system ().name ();
     // try for language and country first
-    auto file = name_we + '_' + lang + '-' + version () + ".html";
+    auto file = name_we + '_' + lang + '-' + base_version () + ".html";
     auto target = url.resolved (file);
     QNetworkRequest request {target};
-    request.setRawHeader ("User-Agent", "WSJT-X Manual Checker");
+    request.setRawHeader ("User-Agent", PROJECT_BUNDLE_NAME " Manual Checker");
     request.setOriginatingObject (new token {url, lang, name_we, this});
     auto * reply = qnam_->head (request);
     outstanding_requests_ << reply;
@@ -82,10 +82,10 @@ public:
                 if (pos >= 0)
                   {
                     tok->lang_.truncate (pos);
-                    file = tok->name_we_ + '_' + tok->lang_ + '-' + version () + ".html";
+                    file = tok->name_we_ + '_' + tok->lang_ + '-' + base_version () + ".html";
                     target = tok->url_.resolved (file);
                     QNetworkRequest request {target};
-                    request.setRawHeader ("User-Agent", "WSJT-X Manual Checker");
+                    request.setRawHeader ("User-Agent", PROJECT_BUNDLE_NAME " Manual Checker");
                     request.setOriginatingObject (tok);
                     auto * reply = qnam_->head (request);
                     outstanding_requests_ << reply;
@@ -93,7 +93,7 @@ public:
                 else
                   {
                     // give up looking and request the default
-                    file = tok->name_we_ + '-' + version () + ".html";
+                    file = tok->name_we_ + '-' + base_version () + ".html";
                     target = tok->url_.resolved (file);
                     QDesktopServices::openUrl (target);
                     delete tok;
@@ -141,16 +141,16 @@ void DisplayManual::display_html_file (QDir const& dir, QString const& name_we)
   // try and find a localized manual
   auto lang = QLocale::system ().name ();
   // try for language and country first
-  auto file = dir.absoluteFilePath (name_we + '_' + lang + '-' + version () + ".html");
+  auto file = dir.absoluteFilePath (name_we + '_' + lang + '-' + base_version () + ".html");
   if (!QFileInfo::exists (file))
     {
       // try for language
       lang.truncate (lang.lastIndexOf ('_'));
-      file = dir.absoluteFilePath (name_we + '_' + lang + '-' + version () + ".html");
+      file = dir.absoluteFilePath (name_we + '_' + lang + '-' + base_version () + ".html");
       if (!QFileInfo::exists (file))
         {
           // use default
-          file = dir.absoluteFilePath (name_we + '-' + version () + ".html");
+          file = dir.absoluteFilePath (name_we + '-' + base_version () + ".html");
         }
     }
   // may fail but browser 404 error is a good as anything

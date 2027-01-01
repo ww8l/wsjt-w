@@ -31,7 +31,7 @@
 
 qint16 id[2*60*96000];
 
-QSharedMemory mem_qmap("mem_qmap");            //Memory segment to be shared (optionally) with WSJT-X
+QSharedMemory mem_qmap("mem_qmap_wsjtw");            //Memory segment to be shared (optionally) with WSJT-X
 int* ipc_wsjtx;
 
 extern const int RxDataFrequency = 96000;

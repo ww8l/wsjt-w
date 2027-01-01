@@ -104,6 +104,15 @@ Change the application name so settings, logs, the lock file, shared memory and 
 
 *Done when:* it runs at the same time as an installed WSJT-X, and a before and after listing shows no WSJT-X file changed.
 
+*Result:* done on the Mac.
+
+- The name and the base version are set once each, in `CMakeLists.txt` (`PROJECT_BUNDLE_NAME`, `WSJTX_BASE_VERSION`), and reach the code through `wsjtx_config.h`. WSJT-W's own version is the `project ()` version, starting at 0.1.0. A few messages, the two ADIF `programid` fields, the bundle ID and the file names below still name it directly.
+- `base_version ()` gives the WSJT-X version, for the places that look up WSJT-X's sample list and manual by version.
+- Two things every WSJT-X copy shares would have been shared with WSJT-W too, so they have new names: the event logging settings (`wsjtw_log_config.ini`) and the QMAP shared memory (`mem_qmap_wsjtw`, changed in our QMAP as well). Stock QMAP therefore won't link to WSJT-W; use the one in our app.
+- Diagnostic logs go in `logs/WSJT-W/` on the Desktop.
+- Left as it was: tooltips and messages that say "WSJT-X" in passing (changing them breaks their translations), data file names such as `wsjtx_log.adi`, and the "WSJTX" client name given to Hamlib, which may affect how it talks to some radios.
+- Not done, left for step 7: names and icons in the Windows and Linux packages.
+
 ### Step 3: Capabilities, results and state
 
 Settle `PROTOCOL.md` with Tim. Add Capabilities, Result and ControlState, and a small test script in `tools/` that can send every message and print what comes back.
@@ -126,7 +135,7 @@ Tim picks the radio and is at it. Receive only first, then a dummy load, then a 
 
 ### Step 7: Later
 
-Windows build, and moving the patch to a newer WSJT-X.
+Windows build (with its names and icons, see step 2), and moving the patch to a newer WSJT-X.
 
 ## Notes from the source
 

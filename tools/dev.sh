@@ -4,7 +4,7 @@
 set -euo pipefail
 cd "$(dirname "$0")/.."
 brew_prefix=/opt/homebrew
-name=wsjtw-test
+name=dev
 
 case "${1:-}" in
   build)
@@ -18,28 +18,21 @@ case "${1:-}" in
       -DWSJT_SKIP_BUNDLE_FIXUP=ON -DWSJT_BUILD_TESTS=ON
     cmake --build build
     cmake --install build > build/install.log
-    # A test copy with its own bundle id, so macOS keeps its preferences and
-    # permissions apart from the installed WSJT-X copies.
-    rm -rf build/wsjtw-test.app
-    cp -R build/install/wsjtx.app build/wsjtw-test.app
-    /usr/libexec/PlistBuddy -c "Set :CFBundleIdentifier com.ww8l.$name" \
-      -c "Set :CFBundleName $name" build/wsjtw-test.app/Contents/Info.plist
-    codesign --force --sign - build/wsjtw-test.app
-    echo "Built build/wsjtw-test.app"
+    echo "Built build/install/WSJT-W.app"
     ;;
   test)
     ctest --test-dir build -j4 --output-on-failure
     ;;
   run)
     # First run: no radio, monitor off, UDP port 2240 (the real setups use 2237).
-    ini="$HOME/Library/Preferences/WSJT-X - $name.ini"
+    ini="$HOME/Library/Preferences/WSJT-W - $name.ini"
     if [ ! -e "$ini" ]; then
       printf '%s\n' '[Common]' 'Mode=FT8' '' '[MainWindow]' \
         "MRUdir=$PWD/samples/FT8" '' '[Configuration]' 'MyCall=N0CALL' \
         'MyGrid=AA00' 'Rig=None' 'MonitorOFF=true' 'PSKReporter=false' \
         'UDPServer=127.0.0.1' 'UDPServerPort=2240' 'AcceptUDPRequests=false' > "$ini"
     fi
-    open -n build/wsjtw-test.app --args --rig-name "$name"
+    open -n build/install/WSJT-W.app --args --rig-name "$name"
     ;;
   *)
     echo "usage: tools/dev.sh build|test|run" >&2

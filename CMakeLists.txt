@@ -61,10 +61,12 @@ if (POLICY CMP0075)
 endif ()
 
 project (wsjtx
-  VERSION 3.0.2.0
+  VERSION 0.1.0.0
   LANGUAGES C CXX Fortran
   )
-set (PROJECT_DESCRIPTION "WSJT-X: Digital Modes for Weak Signal Communications in Amateur Radio")
+# WSJT-W has its own version number; this is the WSJT-X release it is based on.
+set (WSJTX_BASE_VERSION "3.0.2")
+set (PROJECT_DESCRIPTION "WSJT-W: Weak Signal Digital Modes with Remote Control, based on WSJT-X ${WSJTX_BASE_VERSION}")
 set (CMAKE_PROJECT_DESCRIPTION ${PROJECT_DESCRIPTION})
 set (CMAKE_AUTOUIC ON)
 
@@ -114,11 +116,12 @@ set (wsjtx_VERSION "${PROJECT_VERSION_MAJOR}.${PROJECT_VERSION_MINOR}.${PROJECT_
 #
 # project information
 #
-set (PROJECT_BUNDLE_NAME "WSJT-X")
-set (PROJECT_VENDOR "WSJT Development Group")
-set (PROJECT_CONTACT "joe@princetion.edu")
+# The program name. The code takes it from here, through wsjtx_config.h.
+set (PROJECT_BUNDLE_NAME "WSJT-W")
+set (PROJECT_VENDOR "WW8L")
+set (PROJECT_CONTACT "https://github.com/ww8l/wsjt-w/issues")
 set (PROJECT_COPYRIGHT "Copyright (C) 2001-2026 by Joe Taylor, K1JT")
-set (PROJECT_HOMEPAGE https://wsjt.sourceforge.io/wsjtx.html)
+set (PROJECT_HOMEPAGE https://github.com/ww8l/wsjt-w)
 set (PROJECT_MANUAL wsjtx-main)
 set (PROJECT_MANUAL_DIRECTORY_URL https://wsjt.sourceforge.io/wsjtx-doc/)
 set (PROJECT_SAMPLES_URL http://downloads.sourceforge.net/project/wsjt/)
@@ -189,8 +192,8 @@ attach a debugger which will then receive the console output inside its console.
 #
 
 if (APPLE)
-  set (CMAKE_INSTALL_BINDIR ${CMAKE_PROJECT_NAME}.app/Contents/MacOS)
-  set (CMAKE_INSTALL_DATAROOTDIR ${CMAKE_PROJECT_NAME}.app/Contents/Resources)
+  set (CMAKE_INSTALL_BINDIR ${PROJECT_BUNDLE_NAME}.app/Contents/MacOS)
+  set (CMAKE_INSTALL_DATAROOTDIR ${PROJECT_BUNDLE_NAME}.app/Contents/Resources)
 endif ()
 
 include (GNUInstallDirs)
@@ -878,9 +881,9 @@ set (all_C_and_CXXSRCS
   )
 
 set (TOP_LEVEL_RESOURCES
-  icons/Darwin/wsjtx.iconset/icon_128x128.png
+  icons/Darwin/wsjtw.iconset/icon_128x128.png
   contrib/gpl-v3-logo.svg
-  artwork/splash.png
+  artwork/wsjtw_splash.png
   )
 
 set (PALETTE_FILES
@@ -916,22 +919,22 @@ set (PALETTE_FILES
 )
 
 if (APPLE)
-  set (WSJTX_ICON_FILE ${CMAKE_PROJECT_NAME}.icns)
+  set (WSJTX_ICON_FILE wsjtw.icns)
   set (ICONSRCS
-    icons/Darwin/${CMAKE_PROJECT_NAME}.iconset/icon_16x16.png
-    icons/Darwin/${CMAKE_PROJECT_NAME}.iconset/icon_16x16@2x.png
-    icons/Darwin/${CMAKE_PROJECT_NAME}.iconset/icon_32x32.png
-    icons/Darwin/${CMAKE_PROJECT_NAME}.iconset/icon_32x32@2x.png
-    icons/Darwin/${CMAKE_PROJECT_NAME}.iconset/icon_128x128.png
-    icons/Darwin/${CMAKE_PROJECT_NAME}.iconset/icon_128x128@2x.png
-    icons/Darwin/${CMAKE_PROJECT_NAME}.iconset/icon_256x256.png
-    icons/Darwin/${CMAKE_PROJECT_NAME}.iconset/icon_256x256@2x.png
-    icons/Darwin/${CMAKE_PROJECT_NAME}.iconset/icon_512x512.png
-    icons/Darwin/${CMAKE_PROJECT_NAME}.iconset/icon_512x512@2x.png
+    icons/Darwin/wsjtw.iconset/icon_16x16.png
+    icons/Darwin/wsjtw.iconset/icon_16x16@2x.png
+    icons/Darwin/wsjtw.iconset/icon_32x32.png
+    icons/Darwin/wsjtw.iconset/icon_32x32@2x.png
+    icons/Darwin/wsjtw.iconset/icon_128x128.png
+    icons/Darwin/wsjtw.iconset/icon_128x128@2x.png
+    icons/Darwin/wsjtw.iconset/icon_256x256.png
+    icons/Darwin/wsjtw.iconset/icon_256x256@2x.png
+    icons/Darwin/wsjtw.iconset/icon_512x512.png
+    icons/Darwin/wsjtw.iconset/icon_512x512@2x.png
     )
   add_custom_command (
     OUTPUT ${WSJTX_ICON_FILE}
-    COMMAND iconutil -c icns --output "${CMAKE_BINARY_DIR}/${WSJTX_ICON_FILE}" "${CMAKE_SOURCE_DIR}/icons/Darwin/${CMAKE_PROJECT_NAME}.iconset"
+    COMMAND iconutil -c icns --output "${CMAKE_BINARY_DIR}/${WSJTX_ICON_FILE}" "${CMAKE_SOURCE_DIR}/icons/Darwin/wsjtw.iconset"
     DEPENDS ${ICONSRCS}
     COMMENT "Building Icons"
     )
@@ -1733,8 +1736,13 @@ set_target_properties (wsjtx PROPERTIES
   MACOSX_BUNDLE_BUNDLE_NAME "${PROJECT_BUNDLE_NAME}"
   MACOSX_BUNDLE_BUNDLE_EXECUTABLE_NAME "${PROJECT_NAME}"
   MACOSX_BUNDLE_COPYRIGHT "${PROJECT_COPYRIGHT}"
-  MACOSX_BUNDLE_GUI_IDENTIFIER "org.k1jt.wsjtx"
+  MACOSX_BUNDLE_GUI_IDENTIFIER "com.ww8l.wsjtw"
   )
+set (WSJTX_EXE_NAME wsjtx)
+if (APPLE)
+  set (WSJTX_EXE_NAME "${PROJECT_BUNDLE_NAME}")
+endif ()
+set_target_properties (wsjtx PROPERTIES OUTPUT_NAME "${WSJTX_EXE_NAME}")
 
 target_include_directories (wsjtx PRIVATE ${FFTW3_INCLUDE_DIRS})
 if ((NOT ${OPENMP_FOUND}) OR APPLE)

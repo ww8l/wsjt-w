@@ -187,7 +187,7 @@ WSJTXLogging::WSJTXLogging ()
      );
  
   // Check for a user-defined logging configuration settings file.
-  QFile log_config {QStandardPaths::locate (QStandardPaths::ConfigLocation, "wsjtx_log_config.ini")};
+  QFile log_config {QStandardPaths::locate (QStandardPaths::ConfigLocation, "wsjtw_log_config.ini")};
   if (log_config.exists () && log_config.open (QFile::ReadOnly) && log_config.isReadable ())
     {
       QTextStream ts {&log_config};

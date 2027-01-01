@@ -98,6 +98,12 @@ QString version (bool include_patch)
   return v;
 }
 
+QString base_version (bool include_patch)
+{
+  QString v {WSJTX_BASE_VERSION};
+  return include_patch ? v : v.section ('.', 0, 1);
+}
+
 QString program_title (QString const& revision)
 {
   QString id {QCoreApplication::applicationName () + "   v" + QCoreApplication::applicationVersion ()};
@@ -113,5 +119,5 @@ QString http_user_agent ()
     + QSysInfo::currentCpuArchitecture () + "; "
     + QString {"rv:%1"}.arg (QSysInfo::kernelVersion ()) + ")"};
 
-  return QString {"WSJT-X/" + version () + "_" + revision ()}.simplified () + " " + platform;
+  return QString {PROJECT_BUNDLE_NAME "/" + version () + "_" + revision ()}.simplified () + " " + platform;
 }

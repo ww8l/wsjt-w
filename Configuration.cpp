@@ -3719,7 +3719,7 @@ void Configuration::impl::on_CTY_download_button_clicked (bool /*clicked*/)
   cty_download.configure(network_manager_,
                          "http://www.country-files.com/bigcty/cty.dat",
                          dataPath.absoluteFilePath("cty.dat"),
-                         "WSJT-X CTY Downloader");
+                         PROJECT_BUNDLE_NAME " CTY Downloader");
 
   // set up LoTW users CSV file fetching
   connect (&cty_download, &FileDownload::complete, this, &Configuration::impl::after_CTY_downloaded, Qt::UniqueConnection);

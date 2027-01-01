@@ -166,6 +166,8 @@ Read from the `v3.0.2` tag on GitHub on December 31, 2026. Line numbers are for 
 
 **Building on this Mac**
 
+- *Step 1 result:* 3.0.2 builds unchanged with Homebrew's libraries and nothing extra installed. `tools/dev.sh` has the working settings. All 6 upstream tests pass. On `210703_133430.wav` the app gives the same 18 decodes as 3.3.0-beta1, and the command-line decoder gives the same 21 as both installed apps.
+- *To settle before step 4:* the build doesn't find Hamlib's cache function, because that check isn't told where Homebrew's headers are. So `HamlibTransceiver.cpp` (822) leaves Hamlib's cache on while it works out the radio's frequency resolution. Not checked whether the official builds do the same.
 - Apple silicon, Homebrew. Installed: cmake 4.3.3, gcc and gfortran 15.2, Qt 5.15 (`qt@5`), Boost 1.90, FFTW 3.3.11, Hamlib 4.7.1, libusb, PortAudio, asciidoctor, libtool. **Not** installed: autoconf, automake, texinfo. They may not be needed if Homebrew's Hamlib works.
 - Upstream's own Mac build is in `.github/workflows/build-macos.yml`. Read it before inventing a build. It uses Hamlib 4.7.1, and builds its libraries from source so the app runs on other Macs. We only need it to run here, so try Homebrew's libraries first.
 - Flags it uses that we probably want: `-DCMAKE_POLICY_VERSION_MINIMUM=3.5` (the project asks for an old CMake), `-DWSJT_SKIP_MANPAGES=ON`, `-DWSJT_BUILD_TESTS=ON`.
@@ -178,7 +180,7 @@ Read from the `v3.0.2` tag on GitHub on December 31, 2026. Line numbers are for 
 
 **Tim's WSJT-X setups on this Mac**
 
-- `/Applications/wsjtx.app` is 3.0.0, and `/Applications/wsjtx-3.2.app` is really 3.3.0-beta1.
+- `/Applications/wsjtx.app` is **WSJT-Z** built on 3.0.0, not stock WSJT-X (found at step 1). `/Applications/wsjtx-3.2.app` is really WSJT-X 3.3.0-beta1, and says it stops working after January 5, 2027.
 - About ten setups (KX3, IC-7610, IC-705, Flex and others), each with its own settings in `~/Library/Preferences/WSJT-X*.ini` and data in `~/Library/Application Support/WSJT-X*`. Treat all of these as read-only.
 - They all send UDP to 127.0.0.1 port 2237. For testing, use a different port, such as 2240, so nothing else is disturbed.
 

@@ -27,4 +27,11 @@ If either is unclear or wrong, ask. If a decision changes, update the file in th
 
 ## Commands
 
-Fill this in at step 1, once the build works. It should end up as one documented command for each of: build, test, run.
+| | |
+| --- | --- |
+| Build | `tools/dev.sh build` |
+| Test | `tools/dev.sh test` |
+| Run | `tools/dev.sh run` |
+
+Output goes in `build/`, which git ignores. `run` opens `build/wsjtw-test.app` with its own settings (`WSJT-X - wsjtw-test`), rig None, monitor off and UDP port 2240.
+Don't open `build/install/wsjtx.app` directly: it has the same bundle ID as the installed copies, and without `--rig-name` it opens the real WSJT-X settings.

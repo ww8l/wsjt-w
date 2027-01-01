@@ -147,6 +147,15 @@ Build and test the time limit and the 30-second check **before** the commands th
 
 *Done when:* every one of those stops transmit, shown by tests.
 
+*Result:* done with rig "None" and silent audio. Nothing has been sent to a radio yet.
+
+- Stopped live, in the middle of a transmission: HaltTx, the time limit, SetTxEnabled off (after the message), and a band and a frequency change. A killed script and a cut connection each stopped it after 30 seconds, and it stayed off.
+- WSJT-X's "Wait and Reply", on by default, turns transmit on by itself when a station calls. Seen live. After one of our stops or a remote change that is now blocked, by one line in `auto_tx_mode ()` in `mainwindow.cpp`. Without remote control it works as in stock.
+- An operator's start is told from WSJT-X's own by mouse or key use in the second before it.
+- The unit tests move the clock forward, so a 10-minute limit takes no time to test.
+- Not seen live: the operator's own clicks (unit test only), and a Mac going to sleep during a transmission.
+- To transmit in a test, WSJT-X needs a valid sound output. Set `OutAttenuation=450` in the profile to silence it.
+
 ### Step 6: On the air
 
 Tim picks the radio and is at it. Receive only first, then a dummy load, then a real CQ. Halt is tested at each stage.

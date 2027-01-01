@@ -40,6 +40,8 @@ public:
                  int TTL, QObject * parent = nullptr);
 
   QString id () const;
+  // address and port that sent the message being handled
+  QString sender () const;
 
   // query server details
   QHostAddress server_address () const;

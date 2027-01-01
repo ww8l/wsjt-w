@@ -3,6 +3,7 @@
 
   tools/remote.py                         print what comes in, until Ctrl-C
   tools/remote.py SetBand 20m             send one message and print the answer
+  tools/remote.py StartCQ 120 --allow-transmit --keep-alive --seconds 130
   tools/remote.py --list                  every message and its fields
 
 It takes the place of the UDP server, so nothing else can be using the port.
@@ -161,6 +162,7 @@ def main():
     p.add_argument("--request", type=int, default=random.randrange(1, 2**31), help="the request number")
     p.add_argument("--stock", action="store_true", help="print the stock messages too")
     p.add_argument("--allow-transmit", action="store_true", help="allow messages that can key the radio")
+    p.add_argument("--keep-alive", action="store_true", help="also send KeepAlive every 5 seconds while listening")
     p.add_argument("--list", action="store_true", help="list the messages")
     a = p.parse_args()
 
@@ -190,9 +192,12 @@ def main():
     end = time.monotonic() + a.seconds if a.seconds else None
     if a.message and not end:
         end = time.monotonic() + 20     # longer than a heartbeat
-    sent, answers, before = False, 0, {}
+    sent, answers, before, next_alive = False, 0, {}, 0
     try:
         while end is None or time.monotonic() < end:
+            if a.keep_alive and sent and time.monotonic() >= next_alive:
+                next_alive = time.monotonic() + 5
+                sock.sendto(encode("KeepAlive", to[0], [], random.randrange(1, 2**31)), to[1])
             try:
                 data, sender = sock.recvfrom(65535)
             except socket.timeout:
@@ -203,7 +208,7 @@ def main():
             kind, ident, fields = got
             if a.id and ident != a.id:
                 continue
-            if kind >= 1000 or a.stock:
+            if (kind >= 1000 or a.stock) and not (kind == 1001 and fields["command"] == 1110 and a.message != "KeepAlive"):
                 show(kind, ident, fields, before)
             if a.message and not sent:
                 packet = encode(a.message, ident, a.values, a.request)
@@ -211,7 +216,7 @@ def main():
                     sock.sendto(packet, sender)
                 print(f"{time.strftime('%H:%M:%S')}  sent {a.message} to {ident}"
                       + (f", request {a.request}" if SEND[a.message][0] >= 1100 else ""), flush=True)
-                sent = True
+                sent, to = True, (ident, sender)
                 if not a.seconds:
                     end = time.monotonic() + 12     # longer than a halt and a radio timeout
             if kind == 1001 and sent and fields["request"] == a.request:

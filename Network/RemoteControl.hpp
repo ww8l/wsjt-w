@@ -16,6 +16,7 @@
 #include <QHash>
 #include <QElapsedTimer>
 #include <QScopedPointer>
+#include <QSet>
 #include <QTimer>
 
 class MessageClient;
@@ -103,6 +104,8 @@ public:
     // the name of the band that holds this frequency
     virtual QString band_of (quint64) = 0;
     virtual void halt () = 0;
+    // no more after the message that is being sent
+    virtual void disable_tx () = 0;
 
     // these checks must not change anything
     virtual Problem check_band (QString const& band) = 0;
@@ -114,7 +117,14 @@ public:
     virtual quint64 set_mode (QString const& mode, QString const& submode) = 0;
     virtual void set_submode (QString const&) = 0;
 
+    // milliseconds, and it goes on while the computer sleeps
+    virtual qint64 uptime () const;
+
     // these change nothing if they return a problem
+    virtual Problem set_cq_message (QString const&) = 0;
+    virtual Problem start_cq () = 0;
+    virtual Problem enable_tx () = 0;
+    virtual Problem select_tx_message (quint8) = 0;
     virtual Problem set_slot (bool first) = 0;
     virtual Problem set_offsets (quint32 rx, quint32 tx) = 0;
   };
@@ -137,12 +147,28 @@ public:
   // mouse or key use of this widget is the operator stopping transmit
   void watch_operator (QObject * button);
 
+  // True if transmit must not be turned on just now, because we turned
+  // it off and neither the operator nor a command has asked for it
+  // since. WSJT-X can turn it on by itself, for example to answer a
+  // station that calls again.
+  bool blocks_start () const;
+
 private:
   struct Answer
   {
     QByteArray request;
     QByteArray result;          // empty until there is one
     qint64 time;
+  };
+
+  // to go on transmitting, for what was started remotely
+  struct Permission
+  {
+    bool active {false};
+    bool keep_alive {false};    // needed
+    QString sender;
+    qint64 contact {0};         // the last, by uptime
+    qint64 ends {0};            // by uptime
   };
 
   // a change of frequency, band or mode that is under way
@@ -165,6 +191,14 @@ private:
 
   bool eventFilter (QObject *, QEvent *) override;
   void handle_message (quint32 type, QString const& id, QByteArray const& body, QString const& sender);
+  void permit (quint32 seconds, QString const& sender, bool stock);
+  void end_permission (bool block);
+  void stop (QString const& reason);
+  void enforce ();
+  void stock_start ();
+  Problem start (quint32 type, quint32 seconds, QString const& sender);
+  bool operator_active () const;
+  bool observe (State&);
   void begin_change (Change const&);
   void continue_change ();
   void finish_change (Outcome, Problem const& = Problem {});
@@ -183,6 +217,13 @@ private:
   QElapsedTimer clock_;
   QHash<QString, Answer> answers_;
   Change change_;
+  Permission permission_;
+  QHash<QString, qint64> keep_alives_; // sender to time, by uptime
+  QSet<QObject *> buttons_;
+  qint64 operator_time_;        // of the last mouse or key use, by uptime
+  bool starting_;               // a command is turning transmit on
+  bool stopping_;               // halted, but it hasn't stopped yet
+  bool blocked_;                // see blocks_start
   QByteArray last_state_;
   quint64 dial_frequency_;      // the last one the radio confirmed
   bool tx_on_;

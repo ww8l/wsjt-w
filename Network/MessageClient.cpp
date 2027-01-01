@@ -559,6 +559,11 @@ QString MessageClient::id () const
   return m_->id_;
 }
 
+QString MessageClient::sender () const
+{
+  return m_->sender_;
+}
+
 void MessageClient::send_remote (quint32 type, QByteArray const& body)
 {
   QByteArray message;

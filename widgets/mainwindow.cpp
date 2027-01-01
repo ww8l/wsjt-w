@@ -3828,6 +3828,7 @@ void MainWindow::on_sbTxPercent_valueChanged (int n)
 
 void MainWindow::auto_tx_mode (bool state)
 {
+  if (state && !m_auto && m_remoteControl->blocks_start ()) return;
   ui->autoButton->setChecked (state);
   on_autoButton_clicked (state);
 }

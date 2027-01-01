@@ -36,8 +36,39 @@ namespace
     quint64 step {1};           // Hz, what the radio rounds to
     int drops {0};              // commands that get lost on the way
 
-    bool read (State& state) override {state = s; return true;}
+    bool readable {true};
+    bool read (State& state) override {state = s; return readable;}
     QString band_of (quint64 f) override {return f / 1000000 == 14 ? "20m" : f / 1000000 == 7 ? "40m" : "";}
+    qint64 skipped {0};         // milliseconds, to test long limits quickly
+    bool can_start {true};
+    RemoteControl * remote {nullptr};
+
+    qint64 uptime () const override {return Window::uptime () + skipped;}
+    void disable_tx () override
+    {
+      calls << "disable";
+      s.tx_enabled = false;     // what is being sent goes on
+    }
+    Problem set_cq_message (QString const& text) override
+    {
+      if (!text.startsWith ("CQ ")) return {"bad-value", "no"};
+      s.cq_message = text;
+      return {};
+    }
+    Problem start_cq () override {s.tx_message = 6; return enable_tx ();}
+    Problem enable_tx () override
+    {
+      if (!can_start) return {"not-available", "no"};
+      turn_on ();
+      return {};
+    }
+    Problem select_tx_message (quint8 n) override {s.tx_message = n; return {};}
+    // as MainWindow::auto_tx_mode does
+    void turn_on ()
+    {
+      if (remote->blocks_start ()) return;
+      s.tx_enabled = s.transmitting = s.on_air = true;
+    }
     void halt () override
     {
       calls << "halt";
@@ -234,8 +265,45 @@ class TestRemoteControl
     client_.reset (new MessageClient {id, "0.1.0", "test", "127.0.0.1", server_->localPort (), {}, 1});
     client_->enable (accepting);
     remote_.reset (new RemoteControl {client_.data (), "WSJT-W", "0.1.0", accepting, window_});
+    window_->remote = remote_.data ();
     settle ();
     QVERIFY (client_port_);
+  }
+
+  bool on () const {return window_->s.tx_enabled || window_->s.transmitting;}
+
+  quint32 left () const
+  {
+    auto const body = last (RemoteControl::ControlState);
+    quint32 n;
+    QDataStream in {body.mid (body.size () - stop_reason ().size () - 8)};
+    in >> n;
+    return n;
+  }
+
+  // a stock message, which has no request number
+  void reply ()
+  {
+    QByteArray body;
+    QDataStream out {&body, QIODevice::WriteOnly};
+    out << QTime {12, 0} << qint32 {-10} << 0.1 << quint32 {1000} << QByteArray {"~"} << QByteArray {"CQ K1ABC FN42"}
+        << false << quint8 {0};
+    send (4, body);
+  }
+
+  void start_cq (quint32 n, quint32 seconds)
+  {
+    send (RemoteControl::StartCQ, number (n, number (seconds)));
+    settle (100);
+    QCOMPARE (result ().number, n);
+    QCOMPARE (result ().outcome, quint8 {0});
+    QVERIFY (on ());
+  }
+
+  void keep_in_touch (quint32 n)
+  {
+    send (RemoteControl::KeepAlive, number (n));
+    settle (50);
   }
 
 private Q_SLOTS:
@@ -264,8 +332,8 @@ private Q_SLOTS:
     QVERIFY (accepting);
     QCOMPARE (limit, 600u);
     QCOMPARE (timeout, 30u);
-    QCOMPARE (commands, 6u);
-    for (quint32 expected : {1100u, 1101u, 1102u, 1103u, 1104u, 1109u})
+    QCOMPARE (commands, 11u);
+    for (quint32 expected = 1100; expected <= 1110; ++expected)
       {
         quint32 command;
         in >> command;
@@ -324,7 +392,7 @@ private Q_SLOTS:
   void refusesUnsupportedCommands ()
   {
     start (true);
-    for (quint32 type : {1105u, 1106u, 1107u, 1108u, 1110u, 1111u})
+    for (quint32 type : {1111u, 1150u, 1199u})
       {
         send (type, number (type));
         for (int i {0}; i < 100 && result ().number != type; ++i) settle (30);
@@ -333,7 +401,7 @@ private Q_SLOTS:
         QCOMPARE (result ().outcome, quint8 {1});
         QCOMPARE (result ().code, QByteArray {"not-supported"});
       }
-    QCOMPARE (count (RemoteControl::Result), 6);
+    QCOMPARE (count (RemoteControl::Result), 3);
   }
 
   void repeatsTheResultNotTheAction ()
@@ -400,6 +468,261 @@ private Q_SLOTS:
     window_->s.tx_enabled = false;
     settle ();
     QCOMPARE (stop_reason (), QByteArray {"operator"});
+  }
+
+  // ---- transmit permission ----
+
+  void stopsAtTheTimeLimit ()
+  {
+    start (true);
+    start_cq (1, 600);
+    QCOMPARE (left (), 600u);
+    for (quint32 n {2}; n < 31; ++n) // KeepAlive doesn't extend it
+      {
+        window_->skipped += 20000;
+        keep_in_touch (n);
+        QVERIFY (on ());
+      }
+    window_->skipped += 15000;
+    settle ();
+    QVERIFY (on ());
+    window_->skipped += 5000;
+    settle ();
+    QVERIFY (!on ());
+    QCOMPARE (stop_reason (), QByteArray {"time-limit"});
+    QCOMPARE (left (), 0u);
+  }
+
+  void stopsWhenContactIsLost ()
+  {
+    start (true);
+    start_cq (1, 600);
+    window_->skipped += 25000;
+    keep_in_touch (2);
+    window_->skipped += 25000;
+    send (RemoteControl::KeepAlive, number (2)); // a repeat is not news
+    settle ();
+    QVERIFY (on ());
+    window_->skipped += 5000;
+    settle ();
+    QVERIFY (!on ());
+    QCOMPARE (stop_reason (), QByteArray {"lost-contact"});
+  }
+
+  void listensOnlyToWhoeverStartedIt ()
+  {
+    start (true);
+    start_cq (1, 600);
+    QUdpSocket other;
+    QByteArray message;
+    QDataStream out {&message, QIODevice::WriteOnly};
+    out << quint32 {0xadbccbda} << quint32 {3} << quint32 {RemoteControl::KeepAlive} << id.toUtf8 () << quint32 {1};
+    window_->skipped += 29000;
+    other.writeDatagram (message, QHostAddress::LocalHost, client_port_);
+    settle (100);
+    window_->skipped += 1000;
+    settle ();
+    QCOMPARE (stop_reason (), QByteArray {"lost-contact"});
+  }
+
+  void aNewCommandRestartsTheClock ()
+  {
+    start (true);
+    start_cq (1, 20);
+    window_->skipped += 15000;
+    send (RemoteControl::SetTxEnabled, number (2, "\1" + number (20)));
+    settle ();
+    window_->skipped += 15000;
+    settle ();
+    QVERIFY (on ());
+    QVERIFY (!window_->calls.contains ("halt")); // never interrupted
+    window_->skipped += 5000;
+    settle ();
+    QCOMPARE (stop_reason (), QByteArray {"time-limit"});
+  }
+
+  void keepsHaltingUntilItStops ()
+  {
+    start (true);
+    start_cq (1, 10);
+    window_->stops = false;
+    window_->skipped += 10000;
+    settle (900);
+    QVERIFY (window_->calls.count ("halt") >= 3);
+    window_->stops = true;
+    settle ();
+    QVERIFY (!on ());
+    auto const halts = window_->calls.size ();
+    settle (500);
+    QCOMPARE (window_->calls.size (), halts);
+  }
+
+  void stopsWithoutBeingAbleToReadTheWindow ()
+  {
+    start (true);
+    start_cq (1, 10);
+    window_->readable = false;
+    window_->skipped += 10000;
+    settle ();
+    QVERIFY (!on ());
+  }
+
+  void stopsWhenPermissionIsTurnedOff ()
+  {
+    start (true);
+    start_cq (1, 600);
+    remote_->set_accepting (false);
+    settle (50);
+    QVERIFY (!on ());
+    QCOMPARE (stop_reason (), QByteArray {"permission-off"});
+  }
+
+  void staysOffUntilToldAgain_data ()
+  {
+    QTest::addColumn<QString> ("how");
+    for (auto how : {"time-limit", "lost-contact", "halt-command", "change", "radio-error", "permission-off"}) QTest::newRow (how) << how;
+  }
+
+  // WSJT-X's own "Wait and Reply" mustn't undo any of our stops
+  void staysOffUntilToldAgain ()
+  {
+    QFETCH (QString, how);
+    start (true);
+    start_cq (1, 25);
+    if ("time-limit" == how) window_->skipped += 25000;
+    if ("lost-contact" == how)
+      {
+        start_cq (2, 600);
+        window_->skipped += 30000;
+      }
+    if ("halt-command" == how)
+      {
+        connect (client_.data (), &MessageClient::halt_tx, [this] {remote_->note_stop ("halt-command"); window_->halt ();});
+        send (8, QByteArray (1, 0));
+      }
+    if ("change" == how) send (RemoteControl::SetBand, number (3, text ("40m")));
+    if ("radio-error" == how) {remote_->radio_failed ("x"); window_->halt ();}
+    if ("permission-off" == how) remote_->set_accepting (false);
+    settle (1000);
+    QVERIFY (!on ());
+    QCOMPARE (stop_reason (), how.toLatin1 ());
+    QCOMPARE (left (), 0u);
+
+    window_->turn_on ();        // as WSJT-X would by itself
+    QVERIFY (!on ());
+
+    remote_->set_accepting (true);
+    start_cq (9, 60);           // but a new command works
+  }
+
+  void lastsThroughWsjtxStoppingAndStarting ()
+  {
+    start (true);
+    start_cq (1, 25);
+    window_->s.tx_enabled = window_->s.transmitting = window_->s.on_air = false; // end of a contact
+    settle ();
+    QCOMPARE (stop_reason (), QByteArray {"program"});
+    window_->turn_on ();        // the other station calls again
+    QVERIFY (on ());
+    window_->skipped += 25000;
+    settle ();
+    QCOMPARE (stop_reason (), QByteArray {"time-limit"});
+  }
+
+  void leavesTheOperatorAlone ()
+  {
+    start (true);
+    start_cq (1, 25);
+    window_->halt ();
+    settle ();
+    QWidget button;
+    button.resize (50, 20);
+    QTest::mouseClick (&button, Qt::LeftButton);
+    window_->turn_on ();
+    settle ();
+    QVERIFY (on ());
+    QCOMPARE (left (), 0u);
+    window_->skipped += 700000;
+    settle ();
+    QVERIFY (on ());
+  }
+
+  void turnsOffAfterTheMessage ()
+  {
+    start (true);
+    start_cq (1, 25);
+    send (RemoteControl::SetTxEnabled, number (2, QByteArray (1, 0))); // needs no limit
+    settle ();
+    QCOMPARE (result ().outcome, quint8 {0});
+    QVERIFY (!window_->s.tx_enabled && window_->s.transmitting);
+    window_->skipped += 25000;  // the limit still counts
+    settle ();
+    QVERIFY (!on ());
+    QCOMPARE (stop_reason (), QByteArray {"halt-command"});
+  }
+
+  void limitsStockReplies_data ()
+  {
+    QTest::addColumn<bool> ("in_touch");
+    QTest::newRow ("stock program") << false;
+    QTest::newRow ("sends KeepAlive") << true;
+  }
+
+  void limitsStockReplies ()
+  {
+    QFETCH (bool, in_touch);
+    start (true);
+    connect (client_.data (), &MessageClient::reply, [this] {window_->turn_on ();});
+    if (in_touch) keep_in_touch (1);
+    reply ();
+    settle ();
+    QVERIFY (on ());
+    QCOMPARE (left (), 600u);
+    window_->skipped += 31000;
+    settle ();
+    QCOMPARE (on (), !in_touch);
+    window_->skipped += 569000;
+    settle ();
+    QVERIFY (!on ());
+    QCOMPARE (stop_reason (), QByteArray {in_touch ? "lost-contact" : "time-limit"});
+  }
+
+  void startsNothingDuringAChange ()
+  {
+    start (true);
+    connect (client_.data (), &MessageClient::reply, [this] {window_->turn_on ();});
+    send (RemoteControl::SetBand, number (1, text ("40m")));
+    settle (100);
+    reply ();
+    send (RemoteControl::StartCQ, number (2, number (60)));
+    settle (100);
+    QVERIFY (!on ());
+    QCOMPARE (result ().code, QByteArray {"busy"});
+  }
+
+  void refusesToStartWhenItCant ()
+  {
+    start (true);
+    window_->can_start = false;
+    send (RemoteControl::StartCQ, number (1, number (60)));
+    settle (100);
+    QCOMPARE (result ().code, QByteArray {"not-available"});
+    QCOMPARE (left (), 0u);
+    window_->can_start = true;
+    window_->s.online = false;
+    send (RemoteControl::SetTxEnabled, number (2, "\1" + number (60)));
+    settle (100);
+    QCOMPARE (result ().code, QByteArray {"radio-offline"});
+    QVERIFY (!on ());
+  }
+
+  void doesntSendStateForTheCountdown ()
+  {
+    start (true);
+    start_cq (1, 600);
+    received_.clear ();
+    settle (2300);
+    QCOMPARE (count (RemoteControl::ControlState), 0);
   }
 
   void setsFrequencyWhenTheRadioSaysSo ()
@@ -496,13 +819,13 @@ private Q_SLOTS:
     settle ();
     send (RemoteControl::SetBand, number (1, text ("40M")));
     settle (600);
-    QCOMPARE (window_->calls, QStringList {"halt"}); // waiting
+    QVERIFY (window_->calls.size () && window_->calls.count ("halt") == window_->calls.size ()); // waiting
     window_->s.tx_enabled = window_->s.transmitting = false;
     settle (400);
-    QCOMPARE (window_->calls, QStringList {"halt"}); // still keyed
+    QVERIFY (!window_->calls.contains ("frequency")); // still keyed
     window_->s.on_air = false;
     settle (1000);
-    QCOMPARE (window_->calls, (QStringList {"halt", "frequency"}));
+    QCOMPARE (window_->calls.count ("frequency"), 1);
     QCOMPARE (result ().outcome, quint8 {0});
     QCOMPARE (dial (), quint64 {7074000});
     QCOMPARE (stop_reason (), QByteArray {"change"});
@@ -562,6 +885,17 @@ private Q_SLOTS:
       {1103, text ("FT8"), "bad-message"},
       {1103, text ("CW") + text (""), "bad-value"},
       {1104, {}, "bad-message"},
+      {1105, text ("K1ABC FN42"), "bad-value"},
+      {1105, {}, "bad-message"},
+      {1106, {}, "bad-message"},
+      {1106, number (0), "out-of-range"},
+      {1106, number (601), "out-of-range"},
+      {1107, {}, "bad-message"},
+      {1107, "\1", "bad-message"}, // on, without a limit
+      {1107, "\1" + number (601), "out-of-range"},
+      {1108, {}, "bad-message"},
+      {1108, QByteArray (1, 0), "out-of-range"},
+      {1108, "\7", "out-of-range"},
       {1109, u32 (1000, 9999), "out-of-range"},
       {1109, QByteArray (4, 0), "bad-message"},
     };

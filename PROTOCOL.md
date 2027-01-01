@@ -3,7 +3,7 @@
 An addition to the WSJT-X UDP protocol, which is described in `Network/NetworkMessage.hpp`. Same framing, same schema, same port.
 Logbook Magic is written against this file. Settled with Tim at step 3, on December 31, 2026.
 
-**Built so far:** the three outgoing messages, GetCapabilities, SetFrequency, SetBand, SetMode, SetSlot and SetOffsets. Every other command is answered with "refused, `not-supported`" until its step is done. The Capabilities message lists what the running copy really supports, so read that and not this line.
+**Built so far:** everything here. Any other command from 1100 to 1199 is answered with "refused, `not-supported`". The Capabilities message lists what the running copy really supports, so read that and not this line.
 
 ## Rules
 
@@ -63,8 +63,8 @@ A Result normally comes at once. For SetFrequency, SetBand and SetMode it comes 
 | `bad-message` | refused | fields missing or unreadable |
 | `number-reused` | refused | see above |
 | `busy` | refused | a frequency, band or mode change is still under way. Wait for its Result, then send again with a new number |
-| `bad-value` | refused | no such mode or submode |
-| `out-of-range` | refused | frequency or offset |
+| `bad-value` | refused | no such mode or submode, or not a CQ message this station can send |
+| `out-of-range` | refused | frequency, offset, time limit or message number |
 | `no-frequency` | refused | no working frequency for that band in this mode |
 | `not-available` | refused | not with the current mode or settings |
 | `radio-offline` | refused | |
@@ -76,7 +76,7 @@ A Result normally comes at once. For SetFrequency, SetBand and SetMode it comes 
 
 ### ControlState (1002)
 
-The real state, read back from the program. Sent at startup, on every change (checked five times a second), with each heartbeat, and after GetCapabilities.
+The real state, read back from the program. Sent at startup, on every change (checked five times a second, and the countdown going down is not a change), with each heartbeat, and after GetCapabilities.
 
 | Field | Type | |
 | --- | --- | --- |
@@ -89,7 +89,7 @@ The real state, read back from the program. Sent at startup, on every change (ch
 | Mode | `utf8` | |
 | Submode | `utf8` | empty if none |
 | Transmit first | `bool` | the even slot in FT8 |
-| CQ running | `bool` | Tx is enabled and message 6 is selected |
+| CQ running | `bool` | Tx is enabled and message 6 is selected. Always false in WSPR and FST4W |
 | Tx enabled | `bool` | |
 | Transmitting | `bool` | |
 | Selected Tx message | `quint8` | 1 to 6 |
@@ -105,13 +105,14 @@ Transmit has stopped when Tx is not enabled and nothing is being sent. The reaso
 | --- | --- |
 | *(empty)* | it hasn't run since startup |
 | `operator` | Halt Tx, Enable Tx or Esc, at the WSJT-W window |
-| `halt-command` | a stock HaltTx message |
+| `halt-command` | a stock HaltTx message, or SetTxEnabled off |
 | `watchdog` | WSJT-X's own Tx watchdog |
 | `radio-error` | the connection to the radio failed |
 | `high-swr` | WSJT-X's own SWR check |
 | `program` | WSJT-X ended it itself, for example at the end of a contact or on a band change |
-| `time-limit` | *step 5* |
-| `lost-contact` | *step 5*: no KeepAlive |
+| `time-limit` | the time limit was reached |
+| `lost-contact` | no KeepAlive for 30 seconds |
+| `permission-off` | "Accept UDP requests" was turned off during a remotely started transmission |
 | `change` | a frequency, band or mode command |
 
 ## In: Logbook Magic to WSJT-W
@@ -125,25 +126,28 @@ All carry Id, then request number `quint32`, then:
 | SetBand | 1102 | band, e.g. `20m` | Goes to WSJT-X's working frequency for the current mode |
 | SetMode | 1103 | mode, submode | FT8, FT4, FST4, FST4W, JT4, JT9, JT65, Q65, MSK144 or WSPR. Not Echo or FreqCal. An empty submode leaves it alone. Often moves the frequency to that mode's own on the same band |
 | SetSlot | 1104 | transmit first `bool` | First of each pair of periods: in FT8 those starting at 0 and 30 seconds. Doesn't halt transmit |
-| SetCQMessage | 1105 | text | Refused if it is not a valid CQ message |
-| StartCQ | 1106 | time limit in seconds `quint32` | Refused if the radio is offline or the message isn't a CQ |
-| SetTxEnabled | 1107 | on `bool`, time limit in seconds `quint32` | |
-| SelectTxMessage | 1108 | 1 to 6 `quint8` | |
+| SetCQMessage | 1105 | text | `CQ`, then up to 4 letters or exactly 3 digits if wanted, then this station's own callsign, then a 4 character grid if wanted. Also refused if it would be cut short on the air. Starts nothing. WSJT-X rebuilds the message after each contact: it keeps the `CQ POTA` part and adds its own callsign and grid |
+| StartCQ | 1106 | time limit in seconds `quint32` | Selects message 6 and enables Tx. A message being sent is finished first. Refused if the radio is offline, Tune is on or message 6 isn't a CQ, and in WSPR, FST4W and Fox mode |
+| SetTxEnabled | 1107 | on `bool`, time limit in seconds `quint32` | Off needs no time limit, is never refused, and lets the message being sent finish. To stop at once, use HaltTx |
+| SelectTxMessage | 1108 | 1 to 6 `quint8` | For the next period. Refused if that message is empty. Starts nothing |
 | SetOffsets | 1109 | Rx offset, Tx offset | The maximum `quint32` value means no change. If either is refused, neither changes. Doesn't halt transmit |
-| KeepAlive | 1110 | | "I'm still here" |
+| KeepAlive | 1110 | | "I'm still here". Each one needs a new request number: a repeat doesn't count |
 
 Use the stock messages for the rest: Reply (4), HaltTx (8), FreeText (9), SwitchConfiguration (14), and Configure (15) for a DX call and grid.
 
 ## Transmit permission
 
-*Built at step 5.*
-
 - StartCQ and SetTxEnabled start a countdown. Transmit halts at its time limit, whatever happens.
 - A time limit above **10 minutes** is refused. A limit of 0 is refused.
 - A new StartCQ or SetTxEnabled restarts the countdown without stopping transmit, so a contact isn't cut off. **KeepAlive never extends it.**
-- Transmit also halts if no KeepAlive arrives for **30 seconds**, so a crash or a lost network stops it. Send one every 5 to 10 seconds.
-- Stock HaltTx always works and ends permission at once. So does the Halt Tx button.
-- **Stock messages that start transmitting** (Reply, and FreeText with send) get a 10-minute limit, whoever sends them. Programs like GridTracker don't send KeepAlive, so for them that limit is the only one. If the sender (same address and port) has sent a KeepAlive in the last 30 seconds, the KeepAlive rule applies too.
+- Transmit also halts if no KeepAlive arrives for **30 seconds**, so a crash or a lost network stops it. Send one every 5 to 10 seconds, from the same address and port as the command. The 30 seconds start at the command.
+- Stock HaltTx always works and ends permission at once. So does the Halt Tx button. Turning off "Accept UDP requests" stops a remotely started transmission too, because nobody could halt it remotely any more.
+- **Once stopped, it stays stopped** until a new command or the operator starts it. WSJT-X's own "Wait and Reply" feature, which is on by default, would otherwise start again when a station calls. This holds after a time limit, lost contact, a halt, and every frequency, band or mode change.
+- If WSJT-X stops by itself, for example at the end of a contact, the countdown goes on. It may then start again by itself to answer a repeat, but only within that time.
+- If the operator starts transmit at the window, it is theirs, and these limits no longer apply.
+- No command or stock Reply can start transmit while a frequency, band or mode change is under way.
+- Time the computer spends asleep counts.
+- **Stock messages that start transmitting** (Reply, and FreeText with send) get a 10-minute limit, whoever sends them. Programs like GridTracker don't send KeepAlive, so for them that limit is the only one. It replaces any time limit already running. If the sender (same address and port) has sent a KeepAlive in the last 30 seconds, the KeepAlive rule applies too.
 - This is separate from WSJT-X's own Tx watchdog, which the operator can turn off and which some stock messages reset.
 
 ## Changing frequency, band or mode

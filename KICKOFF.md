@@ -160,6 +160,18 @@ Build and test the time limit and the 30-second check **before** the commands th
 
 Tim picks the radio and is at it. Receive only first, then a dummy load, then a real CQ. Halt is tested at each stage.
 
+*Result:* done on Tim's IC-7610 over USB, in FT8 on 80 m. Nobody answered the CQ, so a full contact hasn't been tried.
+
+- Receive only: decoded 80 m, and the radio confirmed ten band, frequency and mode changes on the first try.
+- Dummy load, about half a watt: WSJT-W reached the radio through `rigctld`, so a script could read the radio's own transmit state. In the middle of a transmission, HaltTx unkeyed it in 0.34 seconds, a 3-second limit in 3.36, and silence from the sender in 30.4. Each time it stayed off.
+- SetBand unkeyed the radio first (0.34 seconds), then moved it (0.56). It never transmitted on the new band.
+- Real CQ, about 49 watts, also through `rigctld`: three full calls, 30 seconds apart. HaltTx in the middle of the fourth unkeyed the radio in 0.37 seconds, and it stayed off.
+- The antenna may already have been connected for part of the dummy load test: shortly after it, the receiver was decoding stations at normal strength.
+- Watch the audio level. At full output the radio's ALC was at its limit. Turned down 29 dB (`OutAttenuation=290`), ALC was about halfway and the power almost the same.
+- The sender has to send KeepAlive. A test script that forgot to was cut off after 30 seconds, in the middle of a transmission.
+- HaltTx was repeated on the direct USB connection. WSJT-W reported off in 0.20 seconds. The radio's own state was only read after the test.
+- Opening a serial port on a Mac raises DTR for a moment. If the radio keys CW from DTR, keep it out of CW while a program connects.
+
 ### Step 7: Later
 
 Windows build (with its names and icons, see step 2), and moving the patch to a newer WSJT-X.

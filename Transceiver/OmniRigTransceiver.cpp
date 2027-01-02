@@ -109,6 +109,7 @@ OmniRigTransceiver::OmniRigTransceiver (logger_type * the_logger,
   , writable_params_ {0}
   , send_update_signal_ {false}
   , reversed_ {false}
+  , confirm_ {[this] () {return read_rx_frequency ();}, [this] (Frequency f) {confirm_rx_frequency (f);}}
 {
   CoInitializeEx (nullptr, 0 /*COINIT_APARTMENTTHREADED*/); // required because Qt only does this for GUI thread
   CAT_TRACE ("constructed");
@@ -308,6 +309,8 @@ int OmniRigTransceiver::do_start ()
               });
         }
       update_rx_frequency (f);
+      update_confirmed (false);
+      confirm_.start ();
       CAT_TRACE ("started");
 
       resolution = 1;  // instead set resolutiion manually
@@ -323,6 +326,7 @@ int OmniRigTransceiver::do_start ()
 void OmniRigTransceiver::do_stop ()
 {
   CAT_TRACE ("stopping");
+  confirm_.stop ();
   QThread::msleep (200);        // leave some time for pending
                                 // commands at the server end
 
@@ -674,6 +678,33 @@ void OmniRigTransceiver::handle_custom_reply (int rig_number, QVariant const& co
     }
 }
 
+// What OmniRig last read from the rig, chosen as in handle_params_change ().
+// 0 if it can't say, which includes some rigs while transmitting.
+auto OmniRigTransceiver::read_rx_frequency () -> Frequency
+{
+  if (!rig_ || rig_->isNull ()) return 0;
+  try
+    {
+      if (OmniRig::ST_ONLINE != rig_->Status ()) return 0;
+      if (readable_params_ & OmniRig::PM_FREQ) return state ().ptt () ? 0 : rig_->Freq ();
+      if (reversed_ && (readable_params_ & OmniRig::PM_FREQB)) return rig_->FreqB ();
+      if (!reversed_ && (readable_params_ & OmniRig::PM_FREQA)) return rig_->FreqA ();
+    }
+  catch (std::exception const& e)
+    {
+      offline (e.what ());
+    }
+  return 0;
+}
+
+void OmniRigTransceiver::confirm_rx_frequency (Frequency f)
+{
+  CAT_TRACE ("confirmed frequency: " << f);
+  update_rx_frequency (f);
+  update_confirmed (true);
+  update_complete (true);
+}
+
 void OmniRigTransceiver::do_ptt (bool on)
 {
   CAT_TRACE (on << state ());
@@ -715,6 +746,8 @@ void OmniRigTransceiver::do_frequency (Frequency f, MODE m, bool /*no_ignore*/)
 {
   CAT_TRACE (f << ' ' << state ());
   if (!rig_ || rig_->isNull ()) return;
+  update_confirmed (false);
+  confirm_.start ();
   if (UNK != m)
     {
       do_mode (m);

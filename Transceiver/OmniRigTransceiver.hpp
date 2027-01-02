@@ -9,6 +9,7 @@
 
 #include "TransceiverFactory.hpp"
 #include "TransceiverBase.hpp"
+#include "ConfirmFrequency.hpp"
 
 #include "OmniRig.h"
 
@@ -51,6 +52,9 @@ private:
   Q_SLOT void handle_params_change (int rig_number, int params);
   Q_SLOT void handle_custom_reply (int, QVariant const& command, QVariant const& reply);
 
+  Frequency read_rx_frequency ();
+  void confirm_rx_frequency (Frequency);
+
   MODE map_mode (OmniRig::RigParamX param);
   OmniRig::RigParamX map_mode (MODE mode);
 
@@ -67,6 +71,7 @@ private:
   QScopedPointer<QTimer> offline_timer_;
   bool send_update_signal_;
   bool reversed_;   // some rigs can reverse VFOs
+  ConfirmFrequency confirm_;
 };
 
 #endif

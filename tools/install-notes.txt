@@ -1,0 +1,39 @@
+WSJT-W @VERSION@ - EXPERIMENTAL
+
+This is an early test version of a program that transmits on your radio.
+Stay at the radio while it is running and have another way to switch the
+transmitter off.
+
+WSJT-W is based on WSJT-X 3.0.2. It is not affiliated with or endorsed by the
+WSJT Development Team. Please don't ask them for help with it. Report problems
+here: https://github.com/ww8l/wsjt-w/issues
+
+
+INSTALL
+
+Needs an Apple silicon Mac with macOS @MINIMUM@ or later.
+
+1. Drag WSJT-W to the Applications folder.
+
+2. Open it. This version isn't signed with an Apple certificate, so macOS
+   will probably refuse the first time. Go to System Settings > Privacy &
+   Security, scroll down and choose Open Anyway.
+
+3. Allow the microphone when asked. That is how it hears the radio.
+
+It keeps its own settings and log, separate from WSJT-X, so you have to set
+up your callsign, radio and sound. Use one program at a time on each radio.
+
+
+IF IT SAYS "UNABLE TO CREATE SHARED MEMORY SEGMENT"
+
+WSJT-W needs the same larger shared memory setting as WSJT-X. If WSJT-X
+already runs on your Mac, there is nothing to do. If not, follow the
+shared memory part of the WSJT-X installation instructions for the Mac.
+
+
+TO REMOVE IT
+
+Delete WSJT-W from Applications. Its settings are in
+~/Library/Preferences/WSJT-W.ini, and its log is in
+~/Library/Application Support/WSJT-W. Keep the log if you want your contacts.

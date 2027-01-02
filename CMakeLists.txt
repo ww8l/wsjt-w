@@ -61,10 +61,10 @@ if (POLICY CMP0075)
 endif ()
 
 project (wsjtx
-  VERSION 0.1.0.0
+  VERSION 27.1.1.0
   LANGUAGES C CXX Fortran
   )
-# WSJT-W has its own version number; this is the WSJT-X release it is based on.
+# WSJT-W's version is its release date (year.month.day); this is the WSJT-X release it is based on.
 set (WSJTX_BASE_VERSION "3.0.2")
 set (PROJECT_DESCRIPTION "WSJT-W: Weak Signal Digital Modes with Remote Control, based on WSJT-X ${WSJTX_BASE_VERSION}")
 set (CMAKE_PROJECT_DESCRIPTION ${PROJECT_DESCRIPTION})

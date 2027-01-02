@@ -1,12 +1,41 @@
 # WSJT-W
 
-WSJT-W is a modified version of WSJT-X that is being built to let a logging program fully control it over WSJT-X's existing UDP link. It is made for the ham radio logger [Logbook Magic](https://github.com/ww8l/logbookmagic).
+> ## ⚠️ Experimental
+>
+> **WSJT-W is an early test version, and it can make your radio transmit, including on command from another program.** Expect bugs.
+>
+> - Stay at the radio while it runs, and have another way to switch the transmitter off.
+> - Keep your normal WSJT-X installed. WSJT-W runs beside it, with its own settings and log.
+> - It comes with no warranty. You are the control operator and responsible for what your station sends.
+
+WSJT-W is a modified version of WSJT-X that lets a logging program fully control it over WSJT-X's existing UDP link. It is made for the ham radio logger [Logbook Magic](https://github.com/ww8l/logbookmagic), which doesn't use it yet.
 
 **Based on WSJT-X 3.0.2. WSJT-W is not affiliated with or endorsed by the WSJT Development Team.** Please don't send them problems with this program: [report them here](https://github.com/ww8l/wsjt-w/issues). For the official program, see the [WSJT-X home page](https://wsjt.sourceforge.io/wsjtx.html).
 
 ## Status
 
-Early work. The program has its own name, settings and logs, so it runs beside WSJT-X, and otherwise it behaves like WSJT-X 3.0.2. **The remote control messages are not built yet.** `PROTOCOL.md` is the draft, and `KICKOFF.md` has the plan.
+The remote control messages are built: frequency, band, mode, CQ, transmit on and off, and halt. `PROTOCOL.md` describes them. They work only when "Accept UDP requests" is on. Anything started remotely has a time limit of 10 minutes or less. When they aren't used, WSJT-W is meant to behave like WSJT-X 3.0.2.
+
+**What has been tested**
+
+- One radio: an Icom IC-7610 over USB, in FT8 on 80 m. It received, changed bands, called CQ and stopped when told to.
+- The remote control messages, with a test script. No logging program has used them yet.
+
+**What hasn't**
+
+- A complete contact on the air, including logging it.
+- Other radios, and most other modes on the air.
+- Windows, Linux and Intel Macs. There are no versions for them.
+
+## Install
+
+Needs an Apple silicon Mac with macOS 26 or later.
+
+1. Download the `.dmg` from [Releases](https://github.com/ww8l/wsjt-w/releases), open it, and drag WSJT-W to Applications.
+2. Open WSJT-W. It isn't signed with an Apple certificate, so macOS will probably refuse the first time. Go to **System Settings > Privacy & Security**, scroll down and choose **Open Anyway**.
+3. Allow the microphone when asked. That is how it hears the radio.
+
+If it says "Unable to create shared memory segment", it needs the same shared memory setting as WSJT-X. Follow that part of the WSJT-X installation instructions for the Mac.
 
 ## Build and run
 
@@ -17,6 +46,7 @@ Apple silicon Macs with [Homebrew](https://brew.sh) only, for now. It needs cmak
 | Build | `tools/dev.sh build` |
 | Test | `tools/dev.sh test` |
 | Run with test settings and no radio | `tools/dev.sh run` |
+| Make the installer | `tools/package.sh` |
 
 ## Licence
 

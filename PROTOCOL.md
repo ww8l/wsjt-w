@@ -35,7 +35,7 @@ Sent at startup, with each heartbeat (15 seconds), when "Accept UDP requests" ch
 | Id | `utf8` | |
 | Protocol version | `quint32` | 1 |
 | App name | `utf8` | `WSJT-W` |
-| App version | `utf8` | WSJT-W's own, e.g. `0.1.0` |
+| App version | `utf8` | WSJT-W's own, e.g. `27.1.1` |
 | Accepting commands | `bool` | "Accept UDP requests" is on |
 | Longest time limit | `quint32` | seconds, 600 |
 | KeepAlive timeout | `quint32` | seconds, 30 |

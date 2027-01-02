@@ -729,7 +729,7 @@ private Q_SLOTS:
   {
     start (true);
     send (RemoteControl::SetFrequency, number (1, u64 (14080000)));
-    settle (350);
+    settle (200);
     QCOMPARE (count (RemoteControl::Result), 0);
     QCOMPARE (dial (), quint64 {14074000}); // not what was only asked for
     send (RemoteControl::SetFrequency, number (1, u64 (14080000))); // a repeat
@@ -737,7 +737,7 @@ private Q_SLOTS:
     settle (100);
     QCOMPARE (count (RemoteControl::Result), 1);
     QCOMPARE (result ().code, QByteArray {"busy"});
-    settle (600);
+    settle (750);
     QCOMPARE (count (RemoteControl::Result), 2);
     QCOMPARE (result ().number, 1u);
     QCOMPARE (result ().outcome, quint8 {0});

@@ -106,7 +106,7 @@ Change the application name so settings, logs, the lock file, shared memory and 
 
 *Result:* done on the Mac.
 
-- The name and the base version are set once each, in `CMakeLists.txt` (`PROJECT_BUNDLE_NAME`, `WSJTX_BASE_VERSION`), and reach the code through `wsjtx_config.h`. WSJT-W's own version is the `project ()` version, starting at 0.1.0. A few messages, the two ADIF `programid` fields, the bundle ID and the file names below still name it directly.
+- The name and the base version are set once each, in `CMakeLists.txt` (`PROJECT_BUNDLE_NAME`, `WSJTX_BASE_VERSION`), and reach the code through `wsjtx_config.h`. WSJT-W's own version is the `project ()` version, the release date. A few messages, the two ADIF `programid` fields, the bundle ID and the file names below still name it directly.
 - `base_version ()` gives the WSJT-X version, for the places that look up WSJT-X's sample list and manual by version.
 - Two things every WSJT-X copy shares would have been shared with WSJT-W too, so they have new names: the event logging settings (`wsjtw_log_config.ini`) and the QMAP shared memory (`mem_qmap_wsjtw`, changed in our QMAP as well). Stock QMAP therefore won't link to WSJT-W; use the one in our app.
 - Diagnostic logs go in `logs/WSJT-W/` on the Desktop.
@@ -171,6 +171,16 @@ Tim picks the radio and is at it. Receive only first, then a dummy load, then a 
 - The sender has to send KeepAlive. A test script that forgot to was cut off after 30 seconds, in the middle of a transmission.
 - HaltTx was repeated on the direct USB connection. WSJT-W reported off in 0.20 seconds. The radio's own state was only read after the test.
 - Opening a serial port on a Mac raises DTR for a moment. If the radio keys CW from DTR, keep it out of CW while a program connects.
+
+### First release: 27.1.1, experimental
+
+Tim decided to publish an experimental Mac release before step 7.
+
+- The version is the release date, as in Tim's other programs. The tag adds the WSJT-X version it is based on: `v27.1.1-3.0.2`. Change `VERSION` in `CMakeLists.txt` for each release.
+- `tools/package.sh` makes the DMG. It doesn't use WSJT-X's own packaging, whose installer window and ReadMe name WSJT-X and send people to its helpers.
+- The app carries its own libraries. They are Homebrew's, built for macOS 26, so that is the oldest version it runs on.
+- It is signed ad hoc. A Developer ID certificate would remove the Open Anyway step.
+- To check a package, run it with Homebrew blocked: `sandbox-exec -p '(version 1)(allow default)(deny file-read* (subpath "/opt/homebrew"))'`. That found a missing library that a normal run hid.
 
 ### Step 7: Later
 

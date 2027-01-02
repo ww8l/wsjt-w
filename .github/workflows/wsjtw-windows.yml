@@ -62,6 +62,7 @@ jobs:
           path: hamlib-prefix
           key: wsjtw-hamlib-windows-ucrt64-4.7.1
 
+      # assert.h: precise_time.c forgets it, which newer compilers reject
       - name: Build Hamlib
         if: steps.hamlib.outputs.cache-hit != 'true'
         run: |
@@ -70,8 +71,8 @@ jobs:
           cd hamlib-src
           ./bootstrap
           ./configure --prefix="$prefix" --enable-shared --disable-static \
-            --without-cxx-binding --without-readline CFLAGS="-DNDEBUG -O2"
-          make -j"$(nproc)"
+            --without-cxx-binding --without-readline CFLAGS="-DNDEBUG -O2 -include assert.h"
+          make -k -j"$(nproc)"
           make install-strip
 
       - name: Save Hamlib

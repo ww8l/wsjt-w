@@ -186,6 +186,21 @@ Tim decided to publish an experimental Mac release before step 7.
 
 Windows build (with its names and icons, see step 2), and moving the patch to a newer WSJT-X.
 
+*OmniRig:* written, not yet tried with the real OmniRig. `Transceiver/ConfirmFrequency.hpp` reads the frequency back a second after each request. Its timing is covered by a unit test on the Mac, with a pretend rig.
+
+*Windows:* prepared, not built yet.
+
+- `.github/workflows/wsjtw-windows.yml` builds it on GitHub's Windows machines, tests it, installs it and checks the installed copy. WSJT-X's own workflows are left as they came.
+- Names: `wsjtw.exe`, folder `C:\WSJT\wsjtw`, and an installer with its own icon and registry keys, so it can sit beside WSJT-X.
+- The decoder is `wsjtw_jt9.exe` on Windows. WSJT-X stops every `jt9.exe` when it starts, so with the same name each program would kill the other's decoder.
+
+*Newer WSJT-X:* waiting for 3.3.0. On January 1, 2027, 3.0.2 was the latest finished version and 3.3.0 was at beta 16. The patch was tried on that beta and not finished:
+
+- 18 files conflict. Most are only names, but the build files are reorganised and use Qt 6 unless told otherwise (`-DWSJTX_QT_MAJOR=5`).
+- Turning transmit on was rewritten (`setAutoTxEnabled ()`, `TxControlOrigin`). The block in `auto_tx_mode ()` and everything in `mainwindow_remote.cpp` that starts or stops transmit must be redone there, then tested again with a radio, as in steps 5 and 6.
+- It has its own check that the radio took a frequency (`frequency_readback_expected ()`). Use that and drop our `confirmed` changes if it does the job.
+- Its new UDP messages are 17 and 18, which don't clash with ours.
+
 ## Notes from the source
 
 Read from the `v3.0.2` tag on GitHub on December 31, 2026. Line numbers are for that tag. Nothing has been built or run yet.

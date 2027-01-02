@@ -941,7 +941,7 @@ if (APPLE)
     COMMENT "Building Icons"
     )
 else ()
-  set (WSJTX_ICON_FILE icons/windows-icons/wsjtx.ico)
+  set (WSJTX_ICON_FILE icons/windows-icons/wsjtw.ico)
 endif (APPLE)
 
 set_source_files_properties (${WSJTX_ICON_FILE} PROPERTIES MACOSX_PACKAGE_LOCATION Resources)
@@ -1645,6 +1645,12 @@ add_executable (record_time_signal Audio/tools/record_time_signal.cpp)
 target_link_libraries (record_time_signal wsjt_cxx wsjt_qtmm wsjt_qt)
 
 add_executable (jt9 ${jt9_FSRCS} ${jt9_VERSION_RESOURCES})
+set (WSJTX_JT9_NAME jt9)
+if (WIN32)
+  # WSJT-X stops every running jt9.exe when it starts
+  set (WSJTX_JT9_NAME wsjtw_jt9)
+endif ()
+set_target_properties (jt9 PROPERTIES OUTPUT_NAME "${WSJTX_JT9_NAME}")
 if (${OPENMP_FOUND} OR APPLE)
   if (APPLE)
     # On Mac we don't have working OpenMP support in the C/C++
@@ -1743,6 +1749,8 @@ set_target_properties (wsjtx PROPERTIES
 set (WSJTX_EXE_NAME wsjtx)
 if (APPLE)
   set (WSJTX_EXE_NAME "${PROJECT_BUNDLE_NAME}")
+elseif (WIN32)
+  set (WSJTX_EXE_NAME wsjtw)
 endif ()
 set_target_properties (wsjtx PROPERTIES OUTPUT_NAME "${WSJTX_EXE_NAME}")
 
@@ -2082,6 +2090,9 @@ endif ()
 set (CPACK_PACKAGE_DESCRIPTION_FILE "${CMAKE_SOURCE_DIR}/package_description.txt")
 set (CPACK_MONOLITHIC_INSTALL 1)
 set (CPACK_PACKAGE_NAME "${CMAKE_PROJECT_NAME}")
+if (WIN32)
+  set (CPACK_PACKAGE_NAME wsjtw) # also its folder and registry keys
+endif ()
 set (CPACK_PACKAGE_VERSION_MAJOR ${PROJECT_VERSION_MAJOR})
 set (CPACK_PACKAGE_VERSION_MINOR ${PROJECT_VERSION_MINOR})
 set (CPACK_PACKAGE_VERSION_PATCH "${PROJECT_VERSION_PATCH}${BUILD_TYPE_REVISION}")

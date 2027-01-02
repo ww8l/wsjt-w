@@ -1,0 +1,160 @@
+# WSJT-W's own Windows build. WSJT-X's build-windows.yml is left as it came,
+# and this is a shorter version of it: no MAP65, user guide or signing.
+# Runs when the windows-build branch is pushed, or by hand:
+# gh workflow run wsjtw-windows.yml
+name: WSJT-W Windows
+
+on:
+  workflow_dispatch:
+  push:
+    branches: [windows-build]
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    runs-on: windows-latest
+    timeout-minutes: 90
+    defaults:
+      run:
+        shell: msys2 {0}
+    steps:
+      # keeps the checkout identical to the commit, so it isn't marked "dirty"
+      - name: Leave line endings alone
+        shell: pwsh
+        run: git config --global core.autocrlf false
+
+      - uses: actions/checkout@v6
+
+      - uses: msys2/setup-msys2@v2
+        with:
+          msystem: MINGW64
+          update: true
+          cache: true
+          install: >-
+            git make tar autoconf automake libtool
+            mingw-w64-x86_64-gcc
+            mingw-w64-x86_64-gcc-fortran
+            mingw-w64-x86_64-cmake
+            mingw-w64-x86_64-ninja
+            mingw-w64-x86_64-qt5-base
+            mingw-w64-x86_64-qt5-multimedia
+            mingw-w64-x86_64-qt5-serialport
+            mingw-w64-x86_64-qt5-svg
+            mingw-w64-x86_64-qt5-tools
+            mingw-w64-x86_64-qt5-websockets
+            mingw-w64-x86_64-qt5-activeqt
+            mingw-w64-x86_64-fftw
+            mingw-w64-x86_64-boost
+            mingw-w64-x86_64-libusb
+            mingw-w64-x86_64-portaudio
+            mingw-w64-x86_64-pkg-config
+            mingw-w64-x86_64-nsis
+            mingw-w64-x86_64-python
+
+      - name: Cache Hamlib
+        id: hamlib
+        uses: actions/cache@v5
+        with:
+          path: hamlib-prefix
+          key: wsjtw-hamlib-windows-4.7.1
+
+      - name: Build Hamlib
+        if: steps.hamlib.outputs.cache-hit != 'true'
+        run: |
+          prefix=$(cygpath "$GITHUB_WORKSPACE")/hamlib-prefix
+          git clone --depth 1 --branch 4.7.1 https://github.com/Hamlib/Hamlib.git hamlib-src
+          cd hamlib-src
+          ./bootstrap
+          ./configure --prefix="$prefix" --enable-shared --disable-static \
+            --without-cxx-binding --without-readline CFLAGS="-DNDEBUG -O2"
+          make -j"$(nproc)"
+          make install-strip
+
+      # The build takes OmniRig's interface from OmniRig.exe.
+      - name: Install OmniRig
+        shell: pwsh
+        run: |
+          Invoke-WebRequest -Uri "https://www.dxatlas.com/OmniRig/Files/OmniRig.zip" -OutFile OmniRig.zip
+          Expand-Archive -Path OmniRig.zip -DestinationPath omnirig-extract
+          $setup = Get-ChildItem -Path omnirig-extract -Filter "*.exe" -Recurse | Select-Object -First 1
+          Start-Process -FilePath $setup.FullName -ArgumentList '/VERYSILENT','/NORESTART' -Wait
+          $exe = Get-ChildItem -Path "C:\Program Files*\Afreet\OmniRig" -Filter "OmniRig.exe" -Recurse | Select-Object -First 1
+          if (-not $exe) { throw "OmniRig.exe not found" }
+          echo "OMNIRIG_PATH=$($exe.FullName)" >> $env:GITHUB_ENV
+
+      - name: Configure
+        run: |
+          ln -sf /mingw64/bin/dumpcpp-qt5.exe /mingw64/bin/dumpcpp.exe
+          cmake -G Ninja -S . -B build -Wno-dev \
+            -DCMAKE_PREFIX_PATH="$(cygpath -m "$GITHUB_WORKSPACE")/hamlib-prefix" \
+            -DOMNIRIG_TYPE_LIB="$(cygpath -m "$OMNIRIG_PATH")" \
+            -DCMAKE_Fortran_FLAGS="-fallow-argument-mismatch -std=legacy" \
+            -DCMAKE_POLICY_VERSION_MINIMUM=3.5 \
+            -DWSJT_RELEASE_CHANNEL=GA \
+            -DWSJT_SKIP_MANPAGES=ON -DWSJT_GENERATE_DOCS=OFF \
+            -DWSJT_SKIP_MAP65=ON -DWSJT_BUILD_TESTS=ON
+
+      - name: Build
+        run: cmake --build build
+
+      - name: Test
+        run: |
+          export PATH="$(cygpath "$GITHUB_WORKSPACE")/hamlib-prefix/bin:$PATH"
+          ctest --test-dir build --output-on-failure
+
+      - name: Package
+        run: |
+          base=$(sed -nE 's/^set \(WSJTX_BASE_VERSION "(.*)"\)/\1/p' CMakeLists.txt)
+          version=$(sed -nE 's/^  VERSION ([0-9]+\.[0-9]+\.[0-9]+)\.0$/\1/p' CMakeLists.txt | head -1)
+          cd build
+          cpack -G NSIS -D CPACK_PACKAGE_FILE_NAME="WSJT-W-$version-$base-Windows-x64"
+          sha256sum WSJT-W-*.exe
+
+      # Install it as a user would, then check the installed copy on its own:
+      # a plain Windows shell, so nothing comes from the build tools.
+      - name: Check the installed program
+        shell: pwsh
+        run: |
+          $setup = Get-ChildItem build\WSJT-W-*.exe | Select-Object -First 1
+          Start-Process -FilePath $setup.FullName -ArgumentList '/S' -Wait
+          $bin = 'C:\WSJT\wsjtw\bin'
+          if (Test-Path 'C:\WSJT\wsjtx') { throw "installed into WSJT-X's folder" }
+          foreach ($f in 'wsjtw.exe', 'wsjtw_jt9.exe') { if (-not (Test-Path "$bin\$f")) { throw "$f is missing" } }
+          foreach ($f in 'wsjtx.exe', 'jt9.exe') { if (Test-Path "$bin\$f") { throw "$f should not be there" } }
+          (Get-Item "$bin\wsjtw.exe").VersionInfo | Format-List ProductName, FileDescription, CompanyName, FileVersion
+          $env:PATH = 'C:\Windows\System32;C:\Windows'
+          New-Item -ItemType Directory -Force check | Out-Null
+          $wav = (Get-Item samples\FT8\210703_133430.wav).FullName
+          $out = & "$bin\wsjtw_jt9.exe" -8 -a check -t check $wav
+          $out
+          $n = ($out | Select-String '~').Count
+          if ($n -lt 14) { throw "decoded $n messages, expected 14 as on the Mac" }
+          & "$bin\rigctl-wsjtx.exe" -m 1 f
+
+      # Rig "None", and no sound device on this machine, so nothing can transmit.
+      - name: Check remote control
+        shell: pwsh
+        run: |
+          $ini = "$env:LOCALAPPDATA\WSJT-W - ci"
+          New-Item -ItemType Directory -Force $ini | Out-Null
+          @('[Common]','Mode=FT8','','[Configuration]','MyCall=N0CALL','MyGrid=AA00','Rig=None','MonitorOFF=true','PSKReporter=false','UDPServer=127.0.0.1','UDPServerPort=2240','AcceptUDPRequests=true') |
+            Set-Content -Encoding ascii "$ini\WSJT-W - ci.ini"
+          $p = Start-Process -FilePath 'C:\WSJT\wsjtw\bin\wsjtw.exe' -ArgumentList '--rig-name','ci' -PassThru
+          try {
+            $py = (Get-Command python).Source
+            $out = & $py tools\remote.py --port 2240 --seconds 30 SetBand 20m 2>&1 | Out-String
+            $out
+            if ($p.HasExited) { throw "WSJT-W stopped by itself, code $($p.ExitCode)" }
+            if ($out -notmatch 'done') { throw 'SetBand was not answered with "done"' }
+          } finally {
+            Stop-Process -Id $p.Id -Force -ErrorAction SilentlyContinue
+          }
+
+      - uses: actions/upload-artifact@v7
+        if: always()
+        with:
+          name: WSJT-W-Windows
+          path: build/WSJT-W-*.exe
+          if-no-files-found: warn

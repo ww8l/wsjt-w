@@ -1084,7 +1084,7 @@ MainWindow::MainWindow(QDir const& temp_directory, bool multiple,
     {
       while(true)
         {
-          int iret=killbyname("jt9.exe");
+          int iret=killbyname(WSJTX_JT9_NAME ".exe");
           if(iret == 603) break;
           if(iret != 0)
             MessageBox::warning_message (this, tr ("Error Killing jt9.exe Process")
@@ -1138,7 +1138,7 @@ MainWindow::MainWindow(QDir const& temp_directory, bool multiple,
   new_env.insert ("OMP_STACKSIZE", "10M");
   proc_jt9.setProcessEnvironment (new_env);
   proc_jt9.start(QDir::toNativeSeparators (m_appDir) + QDir::separator () +
-          "jt9", jt9_args, QIODevice::ReadWrite | QIODevice::Unbuffered);
+          WSJTX_JT9_NAME, jt9_args, QIODevice::ReadWrite | QIODevice::Unbuffered);
 
   auto fname {QDir::toNativeSeparators(m_config.writeable_data_dir ().absoluteFilePath ("wsjtx_wisdom.dat"))};
   fftwf_import_wisdom_from_filename (fname.toLocal8Bit ());

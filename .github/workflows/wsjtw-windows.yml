@@ -29,36 +29,38 @@ jobs:
 
       - uses: msys2/setup-msys2@v2
         with:
-          msystem: MINGW64
+          msystem: UCRT64
           update: true
           cache: true
           install: >-
             git make tar autoconf automake libtool
-            mingw-w64-x86_64-gcc
-            mingw-w64-x86_64-gcc-fortran
-            mingw-w64-x86_64-cmake
-            mingw-w64-x86_64-ninja
-            mingw-w64-x86_64-qt5-base
-            mingw-w64-x86_64-qt5-multimedia
-            mingw-w64-x86_64-qt5-serialport
-            mingw-w64-x86_64-qt5-svg
-            mingw-w64-x86_64-qt5-tools
-            mingw-w64-x86_64-qt5-websockets
-            mingw-w64-x86_64-qt5-activeqt
-            mingw-w64-x86_64-fftw
-            mingw-w64-x86_64-boost
-            mingw-w64-x86_64-libusb
-            mingw-w64-x86_64-portaudio
-            mingw-w64-x86_64-pkg-config
-            mingw-w64-x86_64-nsis
-            mingw-w64-x86_64-python
+            mingw-w64-ucrt-x86_64-gcc
+            mingw-w64-ucrt-x86_64-gcc-fortran
+            mingw-w64-ucrt-x86_64-ccache
+            mingw-w64-ucrt-x86_64-cmake
+            mingw-w64-ucrt-x86_64-ninja
+            mingw-w64-ucrt-x86_64-qt5-base
+            mingw-w64-ucrt-x86_64-qt5-multimedia
+            mingw-w64-ucrt-x86_64-qt5-serialport
+            mingw-w64-ucrt-x86_64-qt5-svg
+            mingw-w64-ucrt-x86_64-qt5-tools
+            mingw-w64-ucrt-x86_64-qt5-websockets
+            mingw-w64-ucrt-x86_64-qt5-activeqt
+            mingw-w64-ucrt-x86_64-fftw
+            mingw-w64-ucrt-x86_64-boost
+            mingw-w64-ucrt-x86_64-libusb
+            mingw-w64-ucrt-x86_64-portaudio
+            mingw-w64-ucrt-x86_64-pkg-config
+            mingw-w64-ucrt-x86_64-nsis
+            mingw-w64-ucrt-x86_64-python
 
-      - name: Cache Hamlib
+      # Saved apart from the restore, so that a failed run keeps them too.
+      - name: Restore Hamlib
         id: hamlib
-        uses: actions/cache@v5
+        uses: actions/cache/restore@v5
         with:
           path: hamlib-prefix
-          key: wsjtw-hamlib-windows-4.7.1
+          key: wsjtw-hamlib-windows-ucrt64-4.7.1
 
       - name: Build Hamlib
         if: steps.hamlib.outputs.cache-hit != 'true'
@@ -71,6 +73,20 @@ jobs:
             --without-cxx-binding --without-readline CFLAGS="-DNDEBUG -O2"
           make -j"$(nproc)"
           make install-strip
+
+      - name: Save Hamlib
+        if: steps.hamlib.outputs.cache-hit != 'true'
+        uses: actions/cache/save@v5
+        with:
+          path: hamlib-prefix
+          key: wsjtw-hamlib-windows-ucrt64-4.7.1
+
+      - name: Restore compiled files
+        uses: actions/cache/restore@v5
+        with:
+          path: .ccache
+          key: wsjtw-ccache-windows-ucrt64-${{ github.run_id }}
+          restore-keys: wsjtw-ccache-windows-ucrt64-
 
       # The build takes OmniRig's interface from OmniRig.exe.
       - name: Install OmniRig
@@ -86,18 +102,28 @@ jobs:
 
       - name: Configure
         run: |
-          ln -sf /mingw64/bin/dumpcpp-qt5.exe /mingw64/bin/dumpcpp.exe
+          ln -sf /ucrt64/bin/dumpcpp-qt5.exe /ucrt64/bin/dumpcpp.exe
           cmake -G Ninja -S . -B build -Wno-dev \
             -DCMAKE_PREFIX_PATH="$(cygpath -m "$GITHUB_WORKSPACE")/hamlib-prefix" \
             -DOMNIRIG_TYPE_LIB="$(cygpath -m "$OMNIRIG_PATH")" \
             -DCMAKE_Fortran_FLAGS="-fallow-argument-mismatch -std=legacy" \
             -DCMAKE_POLICY_VERSION_MINIMUM=3.5 \
+            -DCMAKE_C_COMPILER_LAUNCHER=ccache -DCMAKE_CXX_COMPILER_LAUNCHER=ccache \
             -DWSJT_RELEASE_CHANNEL=GA \
             -DWSJT_SKIP_MANPAGES=ON -DWSJT_GENERATE_DOCS=OFF \
             -DWSJT_SKIP_MAP65=ON -DWSJT_BUILD_TESTS=ON
 
       - name: Build
-        run: cmake --build build
+        run: |
+          export CCACHE_DIR="$(cygpath "$GITHUB_WORKSPACE")/.ccache"
+          cmake --build build -- -k 0
+
+      - name: Save compiled files
+        if: always() && hashFiles('.ccache/**') != ''
+        uses: actions/cache/save@v5
+        with:
+          path: .ccache
+          key: wsjtw-ccache-windows-ucrt64-${{ github.run_id }}
 
       - name: Test
         run: |
